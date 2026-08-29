@@ -1,0 +1,476 @@
+import React, { useState } from 'react'
+import {
+  Search, ShoppingBag, User, Menu, X, ArrowRight,
+  Flower2, Gift, Leaf, Heart, Instagram, Facebook
+} from 'lucide-react'
+import floralHavenLogo from './assets/logo-image-for-website.png'
+
+const IMAGES = {
+  hero: 'https://images.unsplash.com/photo-1487530811176-3780de880c2d?auto=format&fit=crop&w=2000&q=88',
+  pinkVase: 'https://images.unsplash.com/photo-1519225254375-0217eaa536c8?auto=format&fit=crop&w=1000&q=86',
+  colorful: 'https://images.unsplash.com/photo-1579198314865-955573957799?auto=format&fit=crop&w=1000&q=86',
+  coral: 'https://images.unsplash.com/photo-1709099158463-cae636593236?auto=format&fit=crop&w=1000&q=86',
+  roseClose: 'https://images.unsplash.com/photo-1767763837374-56cc135d3672?auto=format&fit=crop&w=1000&q=86',
+  wild: 'https://images.unsplash.com/photo-1768874020230-2ce676400d3a?auto=format&fit=crop&w=1000&q=86',
+  spring: 'https://images.unsplash.com/photo-1775364733561-6aa02254709c?auto=format&fit=crop&w=1000&q=86',
+}
+
+const products = [
+  { name: 'Blushing Garden', price: 78, image: IMAGES.pinkVase, tag: 'Bestseller' },
+  { name: 'Rosé Morning', price: 92, image: IMAGES.coral },
+  { name: 'Velvet Romance', price: 88, image: IMAGES.roseClose, tag: 'New' },
+  { name: 'Meadow Muse', price: 74, image: IMAGES.wild },
+  { name: 'Sunlit Bloom', price: 84, image: IMAGES.spring },
+  { name: 'Signature Bouquet', price: 96, image: IMAGES.colorful },
+]
+
+function App() {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [cartItems, setCartItems] = useState([])
+  const [cartOpen, setCartOpen] = useState(false)
+
+  const cartCount = cartItems.length
+  const subtotal = cartItems.reduce((total, item) => total + item.price, 0)
+
+  const addToCart = (product) => {
+    setCartItems((items) => [...items, product])
+    setCartOpen(true)
+  }
+
+  const removeFromCart = (indexToRemove) => {
+    setCartItems((items) => items.filter((_, index) => index !== indexToRemove))
+  }
+
+  return (
+    <div className="site-shell">
+      <div className="announcement">
+        Complimentary local delivery on orders over $95
+      </div>
+
+      <header className="header">
+        <button
+          className="icon-button mobile-only"
+          onClick={() => setMenuOpen(true)}
+          aria-label="Open menu"
+        >
+          <Menu size={20} />
+        </button>
+
+        <a href="#top" className="brand-logo-link" aria-label="Floral Haven home">
+          <img
+            src={floralHavenLogo}
+            alt="Floral Haven"
+            className="brand-logo-image"
+          />
+        </a>
+
+        <nav className="desktop-nav" aria-label="Main navigation">
+          <a href="#shop">Shop Flowers</a>
+          <a href="#occasions">Occasions</a>
+          <a href="#designers">Designer&apos;s Choice</a>
+          <a href="#weddings">Weddings</a>
+          <a href="#about">Our Story</a>
+        </nav>
+
+        <div className="header-actions">
+          <button className="icon-button" aria-label="Search">
+            <Search size={18} />
+          </button>
+
+          <button className="icon-button desktop-action" aria-label="Account">
+            <User size={18} />
+          </button>
+
+          <button
+            className="icon-button cart-button"
+            onClick={() => setCartOpen(true)}
+            aria-label={`Cart with ${cartCount} items`}
+          >
+            <ShoppingBag size={18} />
+            {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
+          </button>
+        </div>
+      </header>
+
+      {cartOpen && (
+        <>
+          <div
+            className="cart-backdrop"
+            onClick={() => setCartOpen(false)}
+            aria-hidden="true"
+          />
+
+          <aside className="cart-drawer" aria-label="Shopping cart">
+            <div className="cart-header">
+              <div>
+                <p className="eyebrow">Shopping bag</p>
+                <h2>Your Bag</h2>
+              </div>
+
+              <button
+                className="icon-button"
+                onClick={() => setCartOpen(false)}
+                aria-label="Close cart"
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            {cartItems.length === 0 ? (
+              <div className="empty-cart">
+                <ShoppingBag size={36} strokeWidth={1.4} />
+                <h3>Your bag is empty</h3>
+                <p>Add a bouquet you love and it will appear here.</p>
+
+                <button
+                  className="button button-dark"
+                  onClick={() => setCartOpen(false)}
+                >
+                  Continue shopping
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="cart-items">
+                  {cartItems.map((item, index) => (
+                    <div className="cart-item" key={`${item.name}-${index}`}>
+                      <img src={item.image} alt={item.name} />
+
+                      <div className="cart-item-info">
+                        <h3>{item.name}</h3>
+                        <p>Seasonal florist arrangement</p>
+                        <strong>${item.price.toFixed(2)}</strong>
+                      </div>
+
+                      <button
+                        className="remove-item"
+                        onClick={() => removeFromCart(index)}
+                        aria-label={`Remove ${item.name} from cart`}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="cart-footer">
+                  <div className="cart-total">
+                    <span>Subtotal</span>
+                    <strong>${subtotal.toFixed(2)}</strong>
+                  </div>
+
+                  <p className="cart-note">
+                    Delivery and taxes are calculated at checkout.
+                  </p>
+
+                  <button
+                    className="checkout-button"
+                    onClick={() => alert('Checkout page is the next step!')}
+                  >
+                    Checkout
+                  </button>
+
+                  <button
+                    className="continue-button"
+                    onClick={() => setCartOpen(false)}
+                  >
+                    Continue Shopping
+                  </button>
+                </div>
+              </>
+            )}
+          </aside>
+        </>
+      )}
+
+      {menuOpen && (
+        <div className="mobile-menu">
+          <div className="mobile-menu-top">
+            <img
+              src={floralHavenLogo}
+              alt="Floral Haven"
+              className="mobile-logo-image"
+            />
+            <button
+              className="icon-button"
+              onClick={() => setMenuOpen(false)}
+              aria-label="Close menu"
+            >
+              <X size={22} />
+            </button>
+          </div>
+
+          {['Shop Flowers', 'Occasions', 'Designer’s Choice', 'Weddings', 'Our Story'].map((label, i) => (
+            <a
+              key={label}
+              href={['#shop', '#occasions', '#designers', '#weddings', '#about'][i]}
+              onClick={() => setMenuOpen(false)}
+            >
+              {label}
+              <ArrowRight size={16} />
+            </a>
+          ))}
+        </div>
+      )}
+
+      <main id="top">
+        <section className="hero">
+          <img src={IMAGES.hero} alt="Large romantic bouquet of flowers" />
+          <div className="hero-overlay"></div>
+
+          <div className="hero-content">
+            <p className="eyebrow light">
+              Freshly arranged, thoughtfully delivered
+            </p>
+
+            <h1>
+              Flowers that make
+              <br />
+              a moment bloom.
+            </h1>
+
+            <p className="hero-copy">
+              Modern, artful bouquets for birthdays, celebrations, love notes and just because.
+            </p>
+
+            <div className="button-row">
+              <a href="#shop" className="button button-light">
+                Shop flowers
+              </a>
+
+              <a href="#designers" className="button button-outline-light">
+                Designer&apos;s choice
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section className="category-strip" id="occasions">
+          <Category
+            icon={<Flower2 size={31} strokeWidth={1.35} />}
+            title="Flowers"
+            copy="Fresh seasonal stems"
+          />
+
+          <Category
+            icon={<Gift size={31} strokeWidth={1.35} />}
+            title="Birthday"
+            copy="Made for celebrating"
+          />
+
+          <Category
+            icon={<Leaf size={31} strokeWidth={1.35} />}
+            title="Plants"
+            copy="Green gifts that last"
+          />
+        </section>
+
+        <section className="section products-section" id="shop">
+          <SectionHeading
+            kicker="Shop our favorites"
+            title="Best Sellers"
+            copy="A collection of customer-loved arrangements, designed in our signature romantic style."
+          />
+
+          <div className="product-grid">
+            {products.map((product) => (
+              <article className="product-card" key={product.name}>
+                <div className="product-image-wrap">
+                  <img
+                    src={product.image}
+                    alt={product.name}
+                    className="product-image"
+                  />
+
+                  {product.tag && (
+                    <span className="product-tag">{product.tag}</span>
+                  )}
+
+                  <button
+                    className="quick-add"
+                    onClick={() => addToCart(product)}
+                  >
+                    Add to bag
+                  </button>
+                </div>
+
+                <div className="product-info">
+                  <div>
+                    <h3>{product.name}</h3>
+                    <p>Seasonal florist arrangement</p>
+                  </div>
+
+                  <span>${product.price}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <a className="button button-dark center-button" href="#shop">
+            Shop all flowers
+          </a>
+        </section>
+
+        <section className="section soft-section" id="designers">
+          <SectionHeading
+            kicker="One of a kind"
+            title="Designer’s Choice"
+            copy="Tell us the feeling. Our floral designers will select the most beautiful seasonal stems available that day."
+          />
+
+          <div className="feature-grid">
+            <FeatureCard
+              image={IMAGES.coral}
+              eyebrow="Soft & romantic"
+              title="Pastel Poetry"
+              copy="A delicate arrangement built around blush, peach and cream."
+            />
+
+            <FeatureCard
+              image={IMAGES.spring}
+              eyebrow="Bright & expressive"
+              title="Color Story"
+              copy="A joyful, unexpected mix chosen entirely by the designer."
+            />
+          </div>
+        </section>
+
+        <section className="occasion-links">
+          {[
+            ['Wrapped Bouquets', 'Fresh, easy, effortless'],
+            ['Seasonal Flowers', 'The best of right now'],
+            ['Subscriptions', 'A little joy, on repeat'],
+            ['Love & Romance', 'Say it with flowers'],
+          ].map(([title, copy]) => (
+            <a href="#shop" key={title} className="occasion-link">
+              <span>{title}</span>
+              <small>{copy}</small>
+              <ArrowRight size={18} />
+            </a>
+          ))}
+        </section>
+
+        <section className="wedding-banner" id="weddings">
+          <img src={IMAGES.colorful} alt="Colorful wedding bouquet" />
+
+          <div className="wedding-copy">
+            <p className="eyebrow">Weddings & Events</p>
+
+            <h2>
+              Florals for your
+              <br />
+              most unforgettable day.
+            </h2>
+
+            <p>
+              From bridal bouquets to full-room floral installations, we create designs that feel entirely yours.
+            </p>
+
+            <a href="#contact" className="text-link">
+              Plan your flowers <ArrowRight size={17} />
+            </a>
+          </div>
+        </section>
+
+        <section className="newsletter" id="about">
+          <div>
+            <p className="eyebrow">Stay in bloom</p>
+            <h2>Seasonal flowers, studio notes & first looks.</h2>
+          </div>
+
+          <form
+            className="newsletter-form"
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <input
+              type="email"
+              placeholder="Email address"
+              aria-label="Email address"
+            />
+
+            <button type="submit" aria-label="Subscribe">
+              <ArrowRight size={20} />
+            </button>
+          </form>
+        </section>
+      </main>
+
+      <footer className="footer" id="contact">
+        <div className="footer-brand">
+          <img
+            src={floralHavenLogo}
+            alt="Floral Haven"
+            className="footer-logo-image"
+          />
+          <p>Modern florals, arranged with feeling.</p>
+        </div>
+
+        <div className="footer-links">
+          <a href="#shop">Shop</a>
+          <a href="#weddings">Weddings</a>
+          <a href="#about">About</a>
+          <a href="#contact">Contact</a>
+        </div>
+
+        <div className="socials">
+          <a href="#" aria-label="Instagram">
+            <Instagram size={18} />
+          </a>
+
+          <a href="#" aria-label="Facebook">
+            <Facebook size={18} />
+          </a>
+
+          <a href="#" aria-label="Favorites">
+            <Heart size={18} />
+          </a>
+        </div>
+
+        <p className="copyright">
+          © 2026 Floral Haven. All rights reserved.
+        </p>
+      </footer>
+    </div>
+  )
+}
+
+function Category({ icon, title, copy }) {
+  return (
+    <a href="#shop" className="category">
+      <span className="category-icon">{icon}</span>
+      <strong>{title}</strong>
+      <small>{copy}</small>
+    </a>
+  )
+}
+
+function SectionHeading({ kicker, title, copy }) {
+  return (
+    <div className="section-heading">
+      <p className="eyebrow">{kicker}</p>
+      <h2>{title}</h2>
+      {copy && <p className="section-copy">{copy}</p>}
+    </div>
+  )
+}
+
+function FeatureCard({ image, eyebrow, title, copy }) {
+  return (
+    <article className="feature-card">
+      <img src={image} alt={title} />
+      <div className="feature-overlay"></div>
+
+      <div className="feature-content">
+        <p className="eyebrow light">{eyebrow}</p>
+        <h3>{title}</h3>
+        <p>{copy}</p>
+
+        <a href="#shop">
+          Explore arrangement <ArrowRight size={16} />
+        </a>
+      </div>
+    </article>
+  )
+}
+
+export default App
