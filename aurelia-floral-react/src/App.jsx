@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import floralHavenLogo from './assets/logo-image-for-website.png'
 
+
 const IMAGES = {
   hero: 'https://images.unsplash.com/photo-1487530811176-3780de880c2d?auto=format&fit=crop&w=2000&q=88',
   pinkVase: 'https://images.unsplash.com/photo-1519225254375-0217eaa536c8?auto=format&fit=crop&w=1000&q=86',
