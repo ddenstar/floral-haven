@@ -1,0 +1,751 @@
+import React, { useEffect, useState } from "react";
+
+function Admin() {
+  const [activeTab, setActiveTab] = useState("orders");
+
+  const [orders, setOrders] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const [editingId, setEditingId] = useState(null);
+  const [editProduct, setEditProduct] = useState({});
+
+  const [newProduct, setNewProduct] = useState({
+    name: "",
+    price: "",
+    imageKey: "",
+    tag: "",
+    category: "Flowers",
+    description: "",
+    stock: 10
+  });
+
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  // -------------------------
+  // LOAD ORDERS
+  // -------------------------
+
+  const loadOrders = async () => {
+    try {
+      const response = await fetch("http://localhost:5000/api/orders");
+      const data = await response.json();
+      setOrders(data);
+    } catch (error) {
+      console.error("Error loading orders:", error);
+    }
+  };
+
+  // -------------------------
+  // LOAD PRODUCTS
+  // -------------------------
+
+  const loadProducts = async () => {
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/admin/products"
+      );
+
+      const data = await response.json();
+      setProducts(data);
+    } catch (error) {
+      console.error("Error loading products:", error);
+    }
+  };
+
+  useEffect(() => {
+    Promise.all([loadOrders(), loadProducts()]).finally(() => {
+      setLoading(false);
+    });
+  }, []);
+
+  // -------------------------
+  // ORDER STATUS
+  // -------------------------
+
+  const updateOrderStatus = async (orderId, newStatus) => {
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/orders/${orderId}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            status: newStatus
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(data.message);
+        return;
+      }
+
+      setOrders((currentOrders) =>
+        currentOrders.map((order) =>
+          order.id === orderId
+            ? { ...order, status: newStatus }
+            : order
+        )
+      );
+    } catch (error) {
+      console.error("Status update error:", error);
+    }
+  };
+
+  // -------------------------
+  // ADD PRODUCT
+  // -------------------------
+
+  const handleImageSelect = (event) => {
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    setSelectedImage(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleAddProduct = async (event) => {
+    event.preventDefault();
+
+    if (!newProduct.name || !newProduct.price) {
+      alert("Please enter a product name and price.");
+      return;
+    }
+
+    if (!selectedImage) {
+      alert("Please choose a product image.");
+      return;
+    }
+
+    try {
+      setUploadingImage(true);
+
+      // Upload image first
+      const formData = new FormData();
+      formData.append("image", selectedImage);
+
+      const uploadResponse = await fetch(
+        "http://localhost:5000/api/admin/upload",
+        {
+          method: "POST",
+          body: formData
+        }
+      );
+
+      const uploadData = await uploadResponse.json();
+
+      if (!uploadResponse.ok) {
+        alert(uploadData.message || "Image upload failed.");
+        return;
+      }
+
+      // Create product using uploaded image URL
+      const productResponse = await fetch(
+        "http://localhost:5000/api/admin/products",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            ...newProduct,
+            price: Number(newProduct.price),
+            stock: Number(newProduct.stock),
+            imageKey: uploadData.imageUrl
+          })
+        }
+      );
+
+      const productData = await productResponse.json();
+
+      if (!productResponse.ok) {
+        alert(productData.message);
+        return;
+      }
+
+      setNewProduct({
+        name: "",
+        price: "",
+        imageKey: "",
+        tag: "",
+        category: "Flowers",
+        description: "",
+        stock: 10
+      });
+
+      setSelectedImage(null);
+      setImagePreview("");
+
+      await loadProducts();
+
+      alert("Product added successfully!");
+    } catch (error) {
+      console.error("Add product error:", error);
+      alert("Something went wrong.");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  // -------------------------
+  // START EDITING PRODUCT
+  // -------------------------
+
+  const startEditing = (product) => {
+    setEditingId(product.id);
+
+    setEditProduct({
+      name: product.name,
+      price: product.price,
+      imageKey: product.image_key,
+      tag: product.tag || "",
+      category: product.category || "Flowers",
+      description: product.description || "",
+      stock: product.stock,
+      active: product.active
+    });
+  };
+
+  // -------------------------
+  // SAVE PRODUCT
+  // -------------------------
+
+  const saveProduct = async (productId) => {
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/admin/products/${productId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            ...editProduct,
+            price: Number(editProduct.price),
+            stock: Number(editProduct.stock)
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(data.message);
+        return;
+      }
+
+      setEditingId(null);
+      await loadProducts();
+    } catch (error) {
+      console.error("Edit product error:", error);
+    }
+  };
+
+  // -------------------------
+  // HIDE PRODUCT
+  // -------------------------
+
+  const hideProduct = async (productId) => {
+    const confirmed = window.confirm(
+      "Remove this product from the storefront?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await fetch(
+        `http://localhost:5000/api/admin/products/${productId}`,
+        {
+          method: "DELETE"
+        }
+      );
+
+      await loadProducts();
+    } catch (error) {
+      console.error("Hide product error:", error);
+    }
+  };
+
+  // -------------------------
+  // DELETE PRODUCT (permanent)
+  // -------------------------
+
+  const deleteProduct = async (productId) => {
+    const confirmed = window.confirm(
+      "Permanently delete this product? This cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/admin/products/${productId}/permanent`,
+        {
+          method: "DELETE"
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(data.message);
+        return;
+      }
+
+      await loadProducts();
+
+      alert("Product deleted.");
+    } catch (error) {
+      console.error("Delete product error:", error);
+      alert("Could not delete product.");
+    }
+  };
+
+  // -------------------------
+  // RESTORE PRODUCT
+  // -------------------------
+
+  const restoreProduct = async (product) => {
+    try {
+      await fetch(
+        `http://localhost:5000/api/admin/products/${product.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            active: 1
+          })
+        }
+      );
+
+      await loadProducts();
+    } catch (error) {
+      console.error("Restore product error:", error);
+    }
+  };
+
+  // -------------------------
+  // SOLD OUT
+  // -------------------------
+
+  const markSoldOut = async (product) => {
+    try {
+      await fetch(
+        `http://localhost:5000/api/admin/products/${product.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            stock: 0
+          })
+        }
+      );
+
+      await loadProducts();
+    } catch (error) {
+      console.error("Sold out error:", error);
+    }
+  };
+
+  if (loading) {
+    return <div className="admin-page">Loading...</div>;
+  }
+
+  return (
+    <div className="admin-page">
+
+      <div className="admin-header">
+        <div>
+          <p>FLORAL HAVEN</p>
+          <h1>Admin Dashboard</h1>
+        </div>
+      </div>
+
+      {/* TABS */}
+
+      <div className="admin-tabs">
+        <button
+          className={activeTab === "orders" ? "active" : ""}
+          onClick={() => setActiveTab("orders")}
+        >
+          Orders ({orders.length})
+        </button>
+
+        <button
+          className={activeTab === "products" ? "active" : ""}
+          onClick={() => setActiveTab("products")}
+        >
+          Products ({products.length})
+        </button>
+      </div>
+
+      {/* =========================
+          ORDERS
+      ========================== */}
+
+      {activeTab === "orders" && (
+        <div className="orders-grid">
+
+          {orders.map((order) => (
+            <div className="order-card" key={order.id}>
+
+              <div className="order-card-header">
+                <h2>Order #{order.id}</h2>
+
+                <strong>
+                  ${Number(order.subtotal).toFixed(2)}
+                </strong>
+              </div>
+
+              <div className="order-status-section">
+                <label>Status</label>
+
+                <select
+                  value={order.status || "New"}
+                  onChange={(event) =>
+                    updateOrderStatus(
+                      order.id,
+                      event.target.value
+                    )
+                  }
+                >
+                  <option value="New">New</option>
+                  <option value="Preparing">Preparing</option>
+                  <option value="Ready">Ready</option>
+                  <option value="Out for Delivery">
+                    Out for Delivery
+                  </option>
+                  <option value="Delivered">
+                    Delivered
+                  </option>
+                </select>
+              </div>
+
+              <p>
+                <strong>Customer:</strong>{" "}
+                {order.customer?.name || "Older test order"}
+              </p>
+
+              <p>
+                <strong>Email:</strong>{" "}
+                {order.customer?.email || "N/A"}
+              </p>
+
+              <p>
+                <strong>Phone:</strong>{" "}
+                {order.customer?.phone || "N/A"}
+              </p>
+
+              <p>
+                <strong>Address:</strong>{" "}
+                {order.customer?.address || "N/A"}
+              </p>
+
+              <p>
+                <strong>Delivery:</strong>{" "}
+                {order.customer?.deliveryDate || "N/A"}
+              </p>
+
+              <p>
+                <strong>Message:</strong>{" "}
+                {order.customer?.message || "No message"}
+              </p>
+
+              <div className="order-products">
+                <strong>Items</strong>
+
+                {order.items.map((item, index) => (
+                  <div
+                    className="admin-order-item"
+                    key={index}
+                  >
+                    <div>
+                      <span>{item.name}</span>
+
+                      <small className="admin-item-quantity">
+                        Qty: {item.quantity || 1}
+                      </small>
+                    </div>
+
+                    <span>
+                      ${(
+                        Number(item.price) *
+                        (item.quantity || 1)
+                      ).toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+            </div>
+          ))}
+
+        </div>
+      )}
+
+      {/* =========================
+          PRODUCTS
+      ========================== */}
+
+      {activeTab === "products" && (
+        <div className="product-admin-section">
+
+          <h2>Add Product</h2>
+
+          <form
+            className="admin-product-form"
+            onSubmit={handleAddProduct}
+          >
+
+            <input
+              placeholder="Product name"
+              value={newProduct.name}
+              onChange={(e) =>
+                setNewProduct({
+                  ...newProduct,
+                  name: e.target.value
+                })
+              }
+            />
+
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Price"
+              value={newProduct.price}
+              onChange={(e) =>
+                setNewProduct({
+                  ...newProduct,
+                  price: e.target.value
+                })
+              }
+            />
+
+            <div className="admin-image-upload">
+              <label>Product Image</label>
+
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleImageSelect}
+              />
+
+              {imagePreview && (
+                <img
+                  src={imagePreview}
+                  alt="Product preview"
+                  className="admin-image-preview"
+                />
+              )}
+            </div>
+
+            <input
+              placeholder="Tag (New, Bestseller...)"
+              value={newProduct.tag}
+              onChange={(e) =>
+                setNewProduct({
+                  ...newProduct,
+                  tag: e.target.value
+                })
+              }
+            />
+
+            <input
+              placeholder="Category"
+              value={newProduct.category}
+              onChange={(e) =>
+                setNewProduct({
+                  ...newProduct,
+                  category: e.target.value
+                })
+              }
+            />
+
+            <input
+              type="number"
+              placeholder="Stock"
+              value={newProduct.stock}
+              onChange={(e) =>
+                setNewProduct({
+                  ...newProduct,
+                  stock: e.target.value
+                })
+              }
+            />
+
+            <textarea
+              placeholder="Product description"
+              value={newProduct.description}
+              onChange={(e) =>
+                setNewProduct({
+                  ...newProduct,
+                  description: e.target.value
+                })
+              }
+            />
+
+            <button type="submit" disabled={uploadingImage}>
+              {uploadingImage ? "Uploading..." : "Add Product"}
+            </button>
+
+          </form>
+
+          <h2>Your Products</h2>
+
+          <div className="admin-products-grid">
+
+            {products.map((product) => (
+              <div
+                className="admin-product-card"
+                key={product.id}
+              >
+
+                {editingId === product.id ? (
+                  <>
+                    <input
+                      value={editProduct.name}
+                      onChange={(e) =>
+                        setEditProduct({
+                          ...editProduct,
+                          name: e.target.value
+                        })
+                      }
+                    />
+
+                    <input
+                      type="number"
+                      value={editProduct.price}
+                      onChange={(e) =>
+                        setEditProduct({
+                          ...editProduct,
+                          price: e.target.value
+                        })
+                      }
+                    />
+
+                    <input
+                      type="number"
+                      value={editProduct.stock}
+                      onChange={(e) =>
+                        setEditProduct({
+                          ...editProduct,
+                          stock: e.target.value
+                        })
+                      }
+                    />
+
+                    <textarea
+                      value={editProduct.description}
+                      onChange={(e) =>
+                        setEditProduct({
+                          ...editProduct,
+                          description: e.target.value
+                        })
+                      }
+                    />
+
+                    <button
+                      onClick={() =>
+                        saveProduct(product.id)
+                      }
+                    >
+                      Save
+                    </button>
+
+                    <button
+                      onClick={() =>
+                        setEditingId(null)
+                      }
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <h3>{product.name}</h3>
+
+                    <p>
+                      ${Number(product.price).toFixed(2)}
+                    </p>
+
+                    <p>
+                      Stock: {product.stock}
+                    </p>
+
+                    <p>
+                      {product.active
+                        ? "Visible on store"
+                        : "Hidden"}
+                    </p>
+
+                    <div className="product-admin-buttons">
+
+                      <button
+                        onClick={() =>
+                          startEditing(product)
+                        }
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          markSoldOut(product)
+                        }
+                      >
+                        Sold Out
+                      </button>
+
+                      <button
+                        className="delete-product-button"
+                        onClick={() => deleteProduct(product.id)}
+                      >
+                        Delete
+                      </button>
+
+                      {product.active ? (
+                        <button
+                          onClick={() =>
+                            hideProduct(product.id)
+                          }
+                        >
+                          Hide
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            restoreProduct(product)
+                          }
+                        >
+                          Restore
+                        </button>
+                      )}
+
+                    </div>
+                  </>
+                )}
+
+              </div>
+            ))}
+
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+export default Admin;

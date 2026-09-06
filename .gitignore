@@ -1,0 +1,10 @@
+node_modules/
+**/node_modules/
+
+*.db
+backend/orders.db
+
+.env
+**/.env
+
+.DS_Store

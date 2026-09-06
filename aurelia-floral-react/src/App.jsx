@@ -1,9 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Search, ShoppingBag, User, Menu, X, ArrowRight,
   Flower2, Gift, Leaf, Heart, Instagram, Facebook
 } from 'lucide-react'
 import floralHavenLogo from './assets/logo-image-for-website.png'
+import Admin from "./Admin";
+import ProductDetails from "./ProductDetails";
 
 
 const IMAGES = {
@@ -16,30 +18,223 @@ const IMAGES = {
   spring: 'https://images.unsplash.com/photo-1775364733561-6aa02254709c?auto=format&fit=crop&w=1000&q=86',
 }
 
-const products = [
-  { name: 'Blushing Garden', price: 78, image: IMAGES.pinkVase, tag: 'Bestseller' },
-  { name: 'Rosé Morning', price: 92, image: IMAGES.coral },
-  { name: 'Velvet Romance', price: 88, image: IMAGES.roseClose, tag: 'New' },
-  { name: 'Meadow Muse', price: 74, image: IMAGES.wild },
-  { name: 'Sunlit Bloom', price: 84, image: IMAGES.spring },
-  { name: 'Signature Bouquet', price: 96, image: IMAGES.colorful },
+const initialProducts = [
+  { id: 1, name: 'Blushing Garden', price: 78, image: IMAGES.pinkVase, tag: 'Bestseller' },
+  { id: 2, name: 'Rosé Morning', price: 92, image: IMAGES.coral },
+  { id: 3, name: 'Velvet Romance', price: 88, image: IMAGES.roseClose, tag: 'New' },
+  { id: 4, name: 'Meadow Muse', price: 74, image: IMAGES.wild },
+  { id: 5, name: 'Sunlit Bloom', price: 84, image: IMAGES.spring },
+  { id: 6, name: 'Signature Bouquet', price: 96, image: IMAGES.colorful },
 ]
 
 function App() {
+  const [currentHash, setCurrentHash] = useState(
+    window.location.hash
+  );
+  const [products, setProducts] = useState(initialProducts);
+
+  useEffect(() => {
+    fetch("http://localhost:5000/api/products")
+      .then((response) => response.json())
+      .then((data) => {
+          const productsWithImages = data.map((product) => ({
+            ...product,
+            image: product.imageKey?.startsWith("http")
+              ? product.imageKey
+              : IMAGES[product.imageKey]
+          }));
+
+          setProducts(productsWithImages);
+        })
+      .catch((error) => {
+        console.error("Backend connection error:", error);
+      });
+  }, []);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setCurrentHash(window.location.hash);
+    };
+
+    window.addEventListener("hashchange", handleHashChange);
+
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, []);
+
+  const isAdminPage = currentHash === "#admin";
+
+  const productMatch = currentHash.match(/^#product\/(\d+)$/);
+
+  const selectedProductId = productMatch
+    ? Number(productMatch[1])
+    : null;
+
+  const selectedProduct = products.find(
+    (product) => product.id === selectedProductId
+  );
+
   const [menuOpen, setMenuOpen] = useState(false)
   const [cartItems, setCartItems] = useState([])
   const [cartOpen, setCartOpen] = useState(false)
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
 
-  const cartCount = cartItems.length
-  const subtotal = cartItems.reduce((total, item) => total + item.price, 0)
+  const [customer, setCustomer] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+    deliveryDate: "",
+    message: ""
+  })
 
-  const addToCart = (product) => {
-    setCartItems((items) => [...items, product])
-    setCartOpen(true)
+  const cartCount = cartItems.reduce(
+    (total, item) => total + (item.quantity || 1),
+    0
+  );
+
+  const subtotal = cartItems.reduce(
+    (total, item) => total + item.price * (item.quantity || 1),
+    0
+  );
+
+  const addToCart = (product, quantity = 1) => {
+    setCartItems((items) => {
+      const existingItem = items.find((item) => item.id === product.id);
+
+      if (existingItem) {
+        return items.map((item) =>
+          item.id === product.id
+            ? {
+                ...item,
+                quantity: Math.min(
+                  (item.quantity || 1) + quantity,
+                  product.stock || 99
+                )
+              }
+            : item
+        );
+      }
+
+      return [
+        ...items,
+        {
+          ...product,
+          quantity: quantity
+        }
+      ];
+    });
+  };
+
+
+  const updateCartQuantity = (productId, change) => {
+    setCartItems((items) =>
+      items.map((item) => {
+        if (item.id !== productId) return item;
+
+        const newQuantity = Math.max(
+          1,
+          Math.min((item.quantity || 1) + change, item.stock || 99)
+        );
+
+        return { ...item, quantity: newQuantity };
+      })
+    );
+  };
+
+  if (isAdminPage) {
+    return <Admin />;
   }
 
-  const removeFromCart = (indexToRemove) => {
-    setCartItems((items) => items.filter((_, index) => index !== indexToRemove))
+  if (selectedProductId) {
+    return (
+      <ProductDetails
+        product={selectedProduct}
+        onBack={() => {
+          window.location.hash = "";
+        }}
+        onAddToCart={(product, quantity) => {
+          addToCart(product, quantity);
+          setCartOpen(true);
+        }}
+      />
+    );
+  }
+
+  const removeFromCart = (productId) => {
+    setCartItems((items) => items.filter((item) => item.id !== productId));
+  }
+
+  const handleCustomerChange = (event) => {
+    const { name, value } = event.target;
+
+    setCustomer((currentCustomer) => ({
+      ...currentCustomer,
+      [name]: value
+    }));
+  };
+  const handleCheckout = async () => {
+    if (cartItems.length === 0) {
+      alert("Your cart is empty.");
+      return;
+    }
+
+    if (
+      !customer.name ||
+      !customer.email ||
+      !customer.phone ||
+      !customer.address ||
+      !customer.deliveryDate
+    ) {
+      alert("Please complete all checkout information.");
+      return;
+    }
+
+    const order = {
+      items: cartItems,
+      customer: customer
+    };
+
+    try {
+      const response = await fetch("http://localhost:5000/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(order)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(data.message);
+        return;
+      }
+
+      alert(`Order placed! Order #${data.orderId}`);
+
+      setCartItems([]);
+      setCartOpen(false);
+      setCheckoutOpen(false);
+
+      setCustomer({
+        name: "",
+        email: "",
+        phone: "",
+        address: "",
+        deliveryDate: "",
+        message: ""
+      });
+
+    } catch (error) {
+      console.error("Checkout error:", error);
+      alert("Something went wrong placing your order.");
+    }
+  };
+
+  if (isAdminPage) {
+    return <Admin />;
   }
 
   return (
@@ -133,19 +328,29 @@ function App() {
             ) : (
               <>
                 <div className="cart-items">
-                  {cartItems.map((item, index) => (
-                    <div className="cart-item" key={`${item.name}-${index}`}>
+                  {cartItems.map((item) => (
+                    <div className="cart-item" key={item.id}>
                       <img src={item.image} alt={item.name} />
 
                       <div className="cart-item-info">
                         <h3>{item.name}</h3>
                         <p>Seasonal florist arrangement</p>
                         <strong>${item.price.toFixed(2)}</strong>
+
+                        <div className="cart-quantity-controls">
+                          <button onClick={() => updateCartQuantity(item.id, -1)}>−</button>
+                          <span>{item.quantity || 1}</span>
+                          <button onClick={() => updateCartQuantity(item.id, 1)}>+</button>
+                        </div>
+
+                        <p className="cart-line-total">
+                          Total: ${(item.price * (item.quantity || 1)).toFixed(2)}
+                        </p>
                       </div>
 
                       <button
                         className="remove-item"
-                        onClick={() => removeFromCart(index)}
+                        onClick={() => removeFromCart(item.id)}
                         aria-label={`Remove ${item.name} from cart`}
                       >
                         <X size={18} />
@@ -166,7 +371,10 @@ function App() {
 
                   <button
                     className="checkout-button"
-                    onClick={() => alert('Checkout page is the next step!')}
+                    onClick={() => {
+                      setCartOpen(false);
+                      setCheckoutOpen(true);
+                    }}
                   >
                     Checkout
                   </button>
@@ -182,6 +390,87 @@ function App() {
             )}
           </aside>
         </>
+      )}
+
+      {checkoutOpen && (
+        <div className="checkout-overlay">
+          <div className="checkout-modal">
+
+            <button
+              className="checkout-close"
+              onClick={() => setCheckoutOpen(false)}
+            >
+              <X size={22} />
+            </button>
+
+            <h2>Checkout</h2>
+            <p>Delivery Information</p>
+
+            <input
+              type="text"
+              name="name"
+              placeholder="Full Name"
+              value={customer.name}
+              onChange={handleCustomerChange}
+            />
+
+            <input
+              type="email"
+              name="email"
+              placeholder="Email Address"
+              value={customer.email}
+              onChange={handleCustomerChange}
+            />
+
+            <input
+              type="tel"
+              name="phone"
+              placeholder="Phone Number"
+              value={customer.phone}
+              onChange={handleCustomerChange}
+            />
+
+            <input
+              type="text"
+              name="address"
+              placeholder="Delivery Address"
+              value={customer.address}
+              onChange={handleCustomerChange}
+            />
+
+            <label>Delivery Date</label>
+
+            <input
+              type="date"
+              name="deliveryDate"
+              value={customer.deliveryDate}
+              onChange={handleCustomerChange}
+            />
+
+            <label>Message for the recipient</label>
+
+            <textarea
+              name="message"
+              placeholder="Write a card message or special instructions..."
+              value={customer.message}
+              onChange={handleCustomerChange}
+              maxLength={300}
+            />
+
+            <div className="checkout-summary">
+              <span>Subtotal</span>
+              <strong>${subtotal.toFixed(2)}</strong>
+            </div>
+
+            <button
+              className="place-order-button"
+              onClick={handleCheckout}
+            >
+              Place Order
+            </button>
+
+          </div>
+        </div>
       )}
 
       {menuOpen && (
@@ -275,7 +564,13 @@ function App() {
 
           <div className="product-grid">
             {products.map((product) => (
-              <article className="product-card" key={product.name}>
+              <article
+                className="product-card"
+                key={product.id}
+                onClick={() => {
+                  window.location.hash = `product/${product.id}`;
+                }}
+              >
                 <div className="product-image-wrap">
                   <img
                     src={product.image}
@@ -289,7 +584,10 @@ function App() {
 
                   <button
                     className="quick-add"
-                    onClick={() => addToCart(product)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      addToCart(product);
+                    }}
                   >
                     Add to bag
                   </button>

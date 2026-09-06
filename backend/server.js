@@ -1,0 +1,573 @@
+const express = require("express");
+const cors = require("cors");
+const Database = require("better-sqlite3");
+const path = require("path");
+const multer = require("multer");
+const fs = require("fs");
+
+const app = express();
+const PORT = 5000;
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+// -----------------------
+// PRODUCT IMAGE UPLOADS
+// -----------------------
+
+const uploadsDirectory = path.join(__dirname, "uploads");
+
+if (!fs.existsSync(uploadsDirectory)) {
+  fs.mkdirSync(uploadsDirectory);
+}
+
+app.use(
+  "/uploads",
+  express.static(uploadsDirectory)
+);
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, uploadsDirectory);
+  },
+
+  filename: (req, file, cb) => {
+    const uniqueName =
+      Date.now() +
+      "-" +
+      Math.round(Math.random() * 1e9) +
+      path.extname(file.originalname);
+
+    cb(null, uniqueName);
+  }
+});
+
+const upload = multer({
+  storage,
+
+  limits: {
+    fileSize: 5 * 1024 * 1024
+  },
+
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (allowedTypes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(
+        new Error(
+          "Only JPG, PNG, and WEBP images are allowed."
+        )
+      );
+    }
+  }
+});
+
+// -----------------------
+// DATABASE
+// -----------------------
+
+const db = new Database(path.join(__dirname, "orders.db"));
+
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    items TEXT NOT NULL,
+    subtotal REAL NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`).run();
+
+const columns = db.prepare("PRAGMA table_info(orders)").all();
+
+if (!columns.some((column) => column.name === "customer")) {
+  db.prepare("ALTER TABLE orders ADD COLUMN customer TEXT").run();
+}
+
+const updatedColumns = db.prepare("PRAGMA table_info(orders)").all();
+
+if (!updatedColumns.some((column) => column.name === "status")) {
+  db.prepare(
+    "ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'New'"
+  ).run();
+}
+
+// Create products table and seed starter products if missing
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    price REAL NOT NULL,
+    image_key TEXT,
+    tag TEXT DEFAULT '',
+    category TEXT DEFAULT 'Flowers',
+    description TEXT DEFAULT '',
+    stock INTEGER DEFAULT 10,
+    active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`).run();
+
+const productCount = db
+  .prepare("SELECT COUNT(*) AS count FROM products")
+  .get();
+
+if (productCount.count === 0) {
+  const insertProduct = db.prepare(`
+    INSERT INTO products
+    (name, price, image_key, tag, category, description, stock)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const starterProducts = [
+    [
+      "Blushing Garden",
+      78,
+      "pinkVase",
+      "Bestseller",
+      "Flowers",
+      "A romantic seasonal floral arrangement.",
+      10
+    ],
+    [
+      "Rosé Morning",
+      92,
+      "coral",
+      "",
+      "Flowers",
+      "Soft blush flowers arranged in a romantic style.",
+      10
+    ],
+    [
+      "Velvet Romance",
+      88,
+      "roseClose",
+      "New",
+      "Flowers",
+      "Rich roses designed for romantic occasions.",
+      10
+    ],
+    [
+      "Meadow Muse",
+      74,
+      "wild",
+      "",
+      "Flowers",
+      "A colorful arrangement inspired by a wildflower meadow.",
+      10
+    ],
+    [
+      "Sunlit Bloom",
+      84,
+      "spring",
+      "",
+      "Flowers",
+      "Bright seasonal flowers with a fresh spring feel.",
+      10
+    ],
+    [
+      "Signature Bouquet",
+      96,
+      "colorful",
+      "",
+      "Flowers",
+      "Floral Haven's signature mixed bouquet.",
+      10
+    ]
+  ];
+
+  const insertMany = db.transaction((items) => {
+    for (const item of items) {
+      insertProduct.run(...item);
+    }
+  });
+
+  insertMany(starterProducts);
+}
+
+// Products are stored in the database (see table creation and seeding above)
+
+// -----------------------
+// ROUTES
+// -----------------------
+
+app.get("/", (req, res) => {
+  res.send("Floral Haven backend is running!");
+});
+
+app.get("/api/products", (req, res) => {
+  const products = db
+    .prepare(`
+      SELECT *
+      FROM products
+      WHERE active = 1
+      ORDER BY id ASC
+    `)
+    .all();
+
+  const formattedProducts = products.map((product) => ({
+    id: product.id,
+    name: product.name,
+    price: product.price,
+    imageKey: product.image_key,
+    tag: product.tag,
+    category: product.category,
+    description: product.description,
+    stock: product.stock
+  }));
+
+  res.json(formattedProducts);
+});
+
+// Save a new order
+app.post("/api/orders", (req, res) => {
+  const { items, customer } = req.body;
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      message: "Order must contain at least one item."
+    });
+  }
+
+  if (
+    !customer ||
+    !customer.name ||
+    !customer.email ||
+    !customer.phone ||
+    !customer.address ||
+    !customer.deliveryDate
+  ) {
+    return res.status(400).json({
+      message: "Please complete all customer information."
+    });
+  }
+
+  // Get real product information from the backend (verify against DB)
+  const verifiedItems = items
+    .map((item) => {
+      const product = db
+        .prepare(`
+          SELECT *
+          FROM products
+          WHERE id = ? AND active = 1
+        `)
+        .get(item.id);
+
+      if (!product) {
+        return null;
+      }
+
+      const quantity = Math.max(1, Number(item.quantity) || 1);
+
+      if (quantity > product.stock) {
+        return {
+          error: true,
+          name: product.name,
+          stock: product.stock
+        };
+      }
+
+      return {
+        id: product.id,
+        name: product.name,
+        price: product.price,
+        imageKey: product.image_key,
+        tag: product.tag,
+        quantity: quantity
+      };
+    });
+
+  const invalidItem = verifiedItems.find((item) => item === null);
+
+  if (invalidItem) {
+    return res.status(400).json({
+      message: "One or more products are invalid."
+    });
+  }
+
+  const stockProblem = verifiedItems.find((item) => item.error);
+
+  if (stockProblem) {
+    return res.status(400).json({
+      message: `Only ${stockProblem.stock} ${stockProblem.name} available.`
+    });
+  }
+
+  // Backend calculates the price using quantities
+  const subtotal = verifiedItems.reduce(
+    (total, product) => total + product.price * product.quantity,
+    0
+  );
+
+  const result = db
+    .prepare(`
+      INSERT INTO orders (items, subtotal, customer)
+      VALUES (?, ?, ?)
+    `)
+    .run(
+      JSON.stringify(verifiedItems),
+      subtotal,
+      JSON.stringify(customer)
+    );
+
+  console.log("Order saved to database. ID:", result.lastInsertRowid);
+
+  res.status(201).json({
+    message: "Order saved successfully!",
+    orderId: result.lastInsertRowid,
+    subtotal
+  });
+});
+
+// View saved orders
+app.get("/api/orders", (req, res) => {
+  const orders = db
+    .prepare("SELECT * FROM orders ORDER BY id DESC")
+    .all();
+
+  const formattedOrders = orders.map((order) => ({
+    ...order,
+    items: JSON.parse(order.items),
+    customer: order.customer ? JSON.parse(order.customer) : null
+  }));
+
+  res.json(formattedOrders);
+});
+
+// Update order status
+app.patch("/api/orders/:id/status", (req, res) => {
+  const orderId = req.params.id;
+  const { status } = req.body;
+
+  const allowedStatuses = [
+    "New",
+    "Preparing",
+    "Ready",
+    "Out for Delivery",
+    "Delivered"
+  ];
+
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({
+      message: "Invalid order status."
+    });
+  }
+
+  const result = db
+    .prepare(`
+      UPDATE orders
+      SET status = ?
+      WHERE id = ?
+    `)
+    .run(status, orderId);
+
+  if (result.changes === 0) {
+    return res.status(404).json({
+      message: "Order not found."
+    });
+  }
+
+  res.json({
+    message: "Order status updated successfully.",
+    orderId,
+    status
+  });
+});
+
+// -----------------------
+// START SERVER
+// -----------------------
+
+// ----------------------------------
+// ADMIN PRODUCT MANAGEMENT
+// ----------------------------------
+
+// View ALL products, including hidden/sold-out products
+app.get("/api/admin/products", (req, res) => {
+  const products = db
+    .prepare(`
+      SELECT *
+      FROM products
+      ORDER BY id DESC
+    `)
+    .all();
+
+  res.json(products);
+});
+
+// Add a new product
+app.post("/api/admin/products", (req, res) => {
+  const {
+    name,
+    price,
+    imageKey,
+    tag = "",
+    category = "Flowers",
+    description = "",
+    stock = 0
+  } = req.body;
+
+  if (!name || typeof price !== "number") {
+    return res.status(400).json({
+      message: "Product name and price are required."
+    });
+  }
+
+  const result = db
+    .prepare(`
+      INSERT INTO products
+      (
+        name,
+        price,
+        image_key,
+        tag,
+        category,
+        description,
+        stock,
+        active
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+    `)
+    .run(
+      name,
+      price,
+      imageKey || "",
+      tag,
+      category,
+      description,
+      stock
+    );
+
+  res.status(201).json({
+    message: "Product created successfully.",
+    productId: result.lastInsertRowid
+  });
+});
+
+// Edit an existing product
+app.patch("/api/admin/products/:id", (req, res) => {
+  const productId = req.params.id;
+
+  const existingProduct = db
+    .prepare("SELECT * FROM products WHERE id = ?")
+    .get(productId);
+
+  if (!existingProduct) {
+    return res.status(404).json({
+      message: "Product not found."
+    });
+  }
+
+  const {
+    name = existingProduct.name,
+    price = existingProduct.price,
+    imageKey = existingProduct.image_key,
+    tag = existingProduct.tag,
+    category = existingProduct.category,
+    description = existingProduct.description,
+    stock = existingProduct.stock,
+    active = existingProduct.active
+  } = req.body;
+
+  db.prepare(`
+    UPDATE products
+    SET
+      name = ?,
+      price = ?,
+      image_key = ?,
+      tag = ?,
+      category = ?,
+      description = ?,
+      stock = ?,
+      active = ?
+    WHERE id = ?
+  `).run(
+    name,
+    price,
+    imageKey,
+    tag,
+    category,
+    description,
+    stock,
+    active,
+    productId
+  );
+
+  res.json({
+    message: "Product updated successfully."
+  });
+});
+
+// Hide a product instead of permanently deleting it
+app.delete("/api/admin/products/:id", (req, res) => {
+  const productId = req.params.id;
+
+  const result = db
+    .prepare(`
+      UPDATE products
+      SET active = 0
+      WHERE id = ?
+    `)
+    .run(productId);
+
+  if (result.changes === 0) {
+    return res.status(404).json({
+      message: "Product not found."
+    });
+  }
+
+  res.json({
+    message: "Product removed from storefront."
+  });
+});
+
+// Permanently delete a product
+app.delete("/api/admin/products/:id/permanent", (req, res) => {
+  const productId = req.params.id;
+
+  const result = db
+    .prepare("DELETE FROM products WHERE id = ?")
+    .run(productId);
+
+  if (result.changes === 0) {
+    return res.status(404).json({
+      message: "Product not found."
+    });
+  }
+
+  res.json({
+    message: "Product permanently deleted."
+  });
+});
+
+// Upload product image
+app.post(
+  "/api/admin/upload",
+  upload.single("image"),
+  (req, res) => {
+
+    if (!req.file) {
+      return res.status(400).json({
+        message: "No image was uploaded."
+      });
+    }
+
+    const imageUrl =
+      `http://localhost:${PORT}/uploads/${req.file.filename}`;
+
+    res.status(201).json({
+      message: "Image uploaded successfully.",
+      imageUrl
+    });
+  }
+);
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
