@@ -289,6 +289,12 @@ function requireAdmin(req, res, next) {
       process.env.JWT_SECRET
     );
 
+    if (decoded.role !== "admin") {
+      return res.status(403).json({
+        message: "Administrator account required."
+      });
+    }
+
     req.admin = decoded;
     next();
   } catch (error) {
@@ -582,7 +588,7 @@ app.post("/api/orders", optionalCustomer, (req, res) => {
 });
 
 // View saved orders
-app.get("/api/orders", (req, res) => {
+app.get("/api/orders", requireAdmin, (req, res) => {
   const orders = db
     .prepare("SELECT * FROM orders ORDER BY id DESC")
     .all();
@@ -597,7 +603,7 @@ app.get("/api/orders", (req, res) => {
 });
 
 // Update order status
-app.patch("/api/orders/:id/status", (req, res) => {
+app.patch("/api/orders/:id/status", requireAdmin, (req, res) => {
   const orderId = req.params.id;
   const { status } = req.body;
 
@@ -687,7 +693,7 @@ app.post("/api/admin/login", async (req, res) => {
 });
 
 // View ALL products, including hidden/sold-out products
-app.get("/api/admin/products", (req, res) => {
+app.get("/api/admin/products", requireAdmin, (req, res) => {
   const products = db
     .prepare(`
       SELECT *
@@ -700,7 +706,7 @@ app.get("/api/admin/products", (req, res) => {
 });
 
 // Add a new product
-app.post("/api/admin/products", (req, res) => {
+app.post("/api/admin/products", requireAdmin, (req, res) => {
   const {
     name,
     price,
@@ -749,7 +755,7 @@ app.post("/api/admin/products", (req, res) => {
 });
 
 // Edit an existing product
-app.patch("/api/admin/products/:id", (req, res) => {
+app.patch("/api/admin/products/:id", requireAdmin, (req, res) => {
   const productId = req.params.id;
 
   const existingProduct = db
@@ -803,7 +809,7 @@ app.patch("/api/admin/products/:id", (req, res) => {
 });
 
 // Hide a product instead of permanently deleting it
-app.delete("/api/admin/products/:id", (req, res) => {
+app.delete("/api/admin/products/:id", requireAdmin, (req, res) => {
   const productId = req.params.id;
 
   const result = db
@@ -826,7 +832,7 @@ app.delete("/api/admin/products/:id", (req, res) => {
 });
 
 // Permanently delete a product
-app.delete("/api/admin/products/:id/permanent", (req, res) => {
+app.delete("/api/admin/products/:id/permanent", requireAdmin, (req, res) => {
   const productId = req.params.id;
 
   const result = db
@@ -847,6 +853,7 @@ app.delete("/api/admin/products/:id/permanent", (req, res) => {
 // Upload product image
 app.post(
   "/api/admin/upload",
+  requireAdmin,
   upload.single("image"),
   (req, res) => {
 
