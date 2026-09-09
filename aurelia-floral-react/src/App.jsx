@@ -5,7 +5,10 @@ import {
 } from 'lucide-react'
 import floralHavenLogo from './assets/logo-image-for-website.png'
 import Admin from "./Admin";
+import AdminLogin from "./AdminLogin";
 import ProductDetails from "./ProductDetails";
+import CustomerLogin from "./CustomerLogin";
+import CustomerAccount from "./CustomerAccount";
 
 
 const IMAGES = {
@@ -32,6 +35,13 @@ function App() {
     window.location.hash
   );
   const [products, setProducts] = useState(initialProducts);
+
+  const [customerToken, setCustomerToken] = useState(
+    localStorage.getItem("floralCustomerToken") || ""
+  );
+
+  const [customerPoints, setCustomerPoints] = useState(0);
+  const [rewardPoints, setRewardPoints] = useState(0);
 
   useEffect(() => {
     fetch("http://localhost:5000/api/products")
@@ -63,9 +73,46 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!customerToken) {
+      setCustomerPoints(0);
+      setRewardPoints(0);
+      return;
+    }
+
+    const loadCustomerRewards = async () => {
+      try {
+        const response = await fetch(
+          "http://localhost:5000/api/customers/me",
+          {
+            headers: {
+              Authorization: `Bearer ${customerToken}`
+            }
+          }
+        );
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        setCustomerPoints(data.points || 0);
+      } catch (error) {
+        console.error("Rewards error:", error);
+      }
+    };
+
+    loadCustomerRewards();
+  }, [customerToken]);
+
   const isAdminPage = currentHash === "#admin";
 
   const productMatch = currentHash.match(/^#product\/(\d+)$/);
+
+  const isCustomerLoginPage =
+    currentHash === "#login";
+
+  const isCustomerAccountPage =
+    currentHash === "#account";
 
   const selectedProductId = productMatch
     ? Number(productMatch[1])
@@ -79,6 +126,10 @@ function App() {
   const [cartItems, setCartItems] = useState([])
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
+
+  const [adminToken, setAdminToken] = useState(
+    localStorage.getItem("floralAdminToken") || ""
+  );
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -98,6 +149,15 @@ function App() {
     (total, item) => total + item.price * (item.quantity || 1),
     0
   );
+
+  const rewardDiscount =
+    rewardPoints === 500
+      ? 5
+      : rewardPoints === 1000
+      ? 15
+      : 0;
+
+  const checkoutTotal = Math.max(0, subtotal - rewardDiscount);
 
   const addToCart = (product, quantity = 1) => {
     setCartItems((items) => {
@@ -143,8 +203,26 @@ function App() {
     );
   };
 
+  if (isAdminPage && !adminToken) {
+    return (
+      <AdminLogin
+        onLogin={(token) => {
+          setAdminToken(token);
+        }}
+      />
+    );
+  }
+
   if (isAdminPage) {
-    return <Admin />;
+    return (
+      <Admin
+        token={adminToken}
+        onLogout={() => {
+          localStorage.removeItem("floralAdminToken");
+          setAdminToken("");
+        }}
+      />
+    );
   }
 
   if (selectedProductId) {
@@ -161,6 +239,44 @@ function App() {
       />
     );
   }
+
+    if (isCustomerLoginPage && !customerToken) {
+      return (
+        <CustomerLogin
+          onLogin={(token) => {
+            setCustomerToken(token);
+            window.location.hash = "account";
+          }}
+        />
+      );
+    }
+
+    if (
+      isCustomerLoginPage &&
+      customerToken
+    ) {
+      window.location.hash = "account";
+    }
+
+    if (isCustomerAccountPage && !customerToken) {
+      window.location.hash = "login";
+    }
+
+    if (isCustomerAccountPage && customerToken) {
+      return (
+        <CustomerAccount
+          token={customerToken}
+          onLogout={() => {
+            localStorage.removeItem(
+              "floralCustomerToken"
+            );
+
+            setCustomerToken("");
+            window.location.hash = "";
+          }}
+        />
+      );
+    }
 
   const removeFromCart = (productId) => {
     setCartItems((items) => items.filter((item) => item.id !== productId));
@@ -193,14 +309,18 @@ function App() {
 
     const order = {
       items: cartItems,
-      customer: customer
+      customer: customer,
+      rewardPoints
     };
 
     try {
       const response = await fetch("http://localhost:5000/api/orders", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          ...(customerToken && {
+            Authorization: `Bearer ${customerToken}`
+          })
         },
         body: JSON.stringify(order)
       });
@@ -212,7 +332,21 @@ function App() {
         return;
       }
 
-      alert(`Order placed! Order #${data.orderId}`);
+      if (data.pointsEarned > 0) {
+        alert(
+          `Order #${data.orderId} placed successfully!\n\n` +
+            `You earned ${data.pointsEarned} Floral Haven points.\n` +
+            `Total rewards balance: ${data.totalPoints} points.`
+        );
+      } else {
+        alert(`Order #${data.orderId} placed successfully!`);
+      }
+
+      if (typeof data.totalPoints === "number") {
+        setCustomerPoints(data.totalPoints);
+      }
+
+      setRewardPoints(0);
 
       setCartItems([]);
       setCartOpen(false);
@@ -233,9 +367,7 @@ function App() {
     }
   };
 
-  if (isAdminPage) {
-    return <Admin />;
-  }
+  
 
   return (
     <div className="site-shell">
@@ -273,7 +405,15 @@ function App() {
             <Search size={18} />
           </button>
 
-          <button className="icon-button desktop-action" aria-label="Account">
+          <button
+            className="account-icon-button"
+            onClick={() => {
+              window.location.hash = customerToken
+                ? "account"
+                : "login";
+            }}
+            aria-label="Account"
+          >
             <User size={18} />
           </button>
 
@@ -457,15 +597,94 @@ function App() {
               maxLength={300}
             />
 
-            <div className="checkout-summary">
-              <span>Subtotal</span>
-              <strong>${subtotal.toFixed(2)}</strong>
+            {customerToken && (
+              <div className="checkout-rewards">
+                <div className="checkout-rewards-heading">
+                  <div>
+                    <h3>Rewards</h3>
+                    <p>
+                      You have {customerPoints} points
+                    </p>
+                  </div>
+                </div>
+
+                <label className="reward-option">
+                  <input
+                    type="radio"
+                    name="reward"
+                    value="0"
+                    checked={rewardPoints === 0}
+                    onChange={() => setRewardPoints(0)}
+                  />
+
+                  <div>
+                    <strong>No reward</strong>
+                    <span>Save your points for later</span>
+                  </div>
+                </label>
+
+                <label
+                  className={`reward-option ${
+                    customerPoints < 500 ? "disabled" : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="reward"
+                    value="500"
+                    disabled={customerPoints < 500}
+                    checked={rewardPoints === 500}
+                    onChange={() => setRewardPoints(500)}
+                  />
+
+                  <div>
+                    <strong>$5 Off</strong>
+                    <span>500 points</span>
+                  </div>
+                </label>
+
+                <label
+                  className={`reward-option ${
+                    customerPoints < 1000 ? "disabled" : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="reward"
+                    value="1000"
+                    disabled={customerPoints < 1000}
+                    checked={rewardPoints === 1000}
+                    onChange={() => setRewardPoints(1000)}
+                  />
+
+                  <div>
+                    <strong>$15 Off</strong>
+                    <span>1,000 points</span>
+                  </div>
+                </label>
+              </div>
+            )}
+
+            <div className="checkout-pricing">
+              <div>
+                <span>Subtotal</span>
+                <span>${subtotal.toFixed(2)}</span>
+              </div>
+
+              {rewardDiscount > 0 && (
+                <div className="checkout-discount">
+                  <span>Rewards Discount</span>
+                  <span>-${rewardDiscount.toFixed(2)}</span>
+                </div>
+              )}
+
+              <div className="checkout-final-total">
+                <strong>Total</strong>
+                <strong>${checkoutTotal.toFixed(2)}</strong>
+              </div>
             </div>
 
-            <button
-              className="place-order-button"
-              onClick={handleCheckout}
-            >
+            <button className="place-order-button" onClick={handleCheckout}>
               Place Order
             </button>
 

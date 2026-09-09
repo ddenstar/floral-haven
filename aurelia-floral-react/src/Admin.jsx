@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 
-function Admin() {
+function Admin({ token, onLogout }) {
   const [activeTab, setActiveTab] = useState("orders");
 
   const [orders, setOrders] = useState([]);
@@ -30,7 +30,12 @@ function Admin() {
 
   const loadOrders = async () => {
     try {
-      const response = await fetch("http://localhost:5000/api/orders");
+      const response = await fetch("http://localhost:5000/api/orders", {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
       const data = await response.json();
       setOrders(data);
     } catch (error) {
@@ -45,7 +50,12 @@ function Admin() {
   const loadProducts = async () => {
     try {
       const response = await fetch(
-        "http://localhost:5000/api/admin/products"
+        "http://localhost:5000/api/admin/products",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
       );
 
       const data = await response.json();
@@ -72,7 +82,8 @@ function Admin() {
         {
           method: "PATCH",
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
             status: newStatus
@@ -136,6 +147,9 @@ function Admin() {
         "http://localhost:5000/api/admin/upload",
         {
           method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`
+          },
           body: formData
         }
       );
@@ -153,7 +167,8 @@ function Admin() {
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
             ...newProduct,
@@ -225,7 +240,8 @@ function Admin() {
         {
           method: "PATCH",
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
             ...editProduct,
@@ -264,7 +280,10 @@ function Admin() {
       await fetch(
         `http://localhost:5000/api/admin/products/${productId}`,
         {
-          method: "DELETE"
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
         }
       );
 
@@ -289,7 +308,10 @@ function Admin() {
       const response = await fetch(
         `http://localhost:5000/api/admin/products/${productId}/permanent`,
         {
-          method: "DELETE"
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
         }
       );
 
@@ -320,7 +342,8 @@ function Admin() {
         {
           method: "PATCH",
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
             active: 1
@@ -345,7 +368,8 @@ function Admin() {
         {
           method: "PATCH",
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
             stock: 0
@@ -371,6 +395,13 @@ function Admin() {
           <p>FLORAL HAVEN</p>
           <h1>Admin Dashboard</h1>
         </div>
+
+        <button
+          className="admin-logout-button"
+          onClick={onLogout}
+        >
+          Log Out
+        </button>
       </div>
 
       {/* TABS */}

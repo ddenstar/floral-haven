@@ -1,3 +1,8 @@
+require("dotenv").config();
+
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+
 const express = require("express");
 const cors = require("cors");
 const Database = require("better-sqlite3");
@@ -23,6 +28,10 @@ if (!fs.existsSync(uploadsDirectory)) {
 }
 
 app.use(
+// -----------------------
+// CUSTOMER ACCOUNTS
+// -----------------------
+
   "/uploads",
   express.static(uploadsDirectory)
 );
@@ -84,6 +93,19 @@ db.prepare(`
   )
 `).run();
 
+const orderColumns = db
+  .prepare("PRAGMA table_info(orders)")
+  .all();
+
+if (!orderColumns.some((column) => column.name === "customer_id")) {
+  db.prepare(`
+    ALTER TABLE orders
+    ADD COLUMN customer_id INTEGER
+  `).run();
+
+  console.log("Added customer_id column to orders table.");
+}
+
 const columns = db.prepare("PRAGMA table_info(orders)").all();
 
 if (!columns.some((column) => column.name === "customer")) {
@@ -97,6 +119,44 @@ if (!updatedColumns.some((column) => column.name === "status")) {
     "ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'New'"
   ).run();
 }
+
+// Add reward/discount/total columns to orders if missing
+const currentOrderColumns = db
+  .prepare("PRAGMA table_info(orders)")
+  .all();
+
+if (
+  !currentOrderColumns.some((column) => column.name === "discount")
+) {
+  db.prepare(`
+    ALTER TABLE orders
+    ADD COLUMN discount REAL DEFAULT 0
+  `).run();
+}
+
+if (
+  !currentOrderColumns.some((column) => column.name === "points_redeemed")
+) {
+  db.prepare(`
+    ALTER TABLE orders
+    ADD COLUMN points_redeemed INTEGER DEFAULT 0
+  `).run();
+}
+
+if (
+  !currentOrderColumns.some((column) => column.name === "total")
+) {
+  db.prepare(`
+    ALTER TABLE orders
+    ADD COLUMN total REAL DEFAULT 0
+  `).run();
+}
+
+// Reward definitions (points -> dollar discount)
+const REWARDS = {
+  500: 5,
+  1000: 15
+};
 
 // Create products table and seed starter products if missing
 db.prepare(`
@@ -191,11 +251,117 @@ if (productCount.count === 0) {
   insertMany(starterProducts);
 }
 
+// Create customers table for account-linked orders (if missing)
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS customers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    phone TEXT DEFAULT '',
+    points INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`).run();
+
 // Products are stored in the database (see table creation and seeding above)
 
 // -----------------------
 // ROUTES
 // -----------------------
+
+function requireAdmin(req, res, next) {
+  const authorization = req.headers.authorization || "";
+
+  const token = authorization.startsWith("Bearer ")
+    ? authorization.slice(7)
+    : null;
+
+  if (!token) {
+    return res.status(401).json({
+      message: "Admin login required."
+    });
+  }
+
+  try {
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    req.admin = decoded;
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      message: "Invalid or expired admin session."
+    });
+  }
+}
+
+// Middleware to require a signed-in customer
+function requireCustomer(req, res, next) {
+  const authorization = req.headers.authorization || "";
+
+  const token = authorization.startsWith("Bearer ")
+    ? authorization.slice(7)
+    : null;
+
+  if (!token) {
+    return res.status(401).json({
+      message: "Please sign in."
+    });
+  }
+
+  try {
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    if (decoded.role !== "customer") {
+      return res.status(403).json({
+        message: "Customer account required."
+      });
+    }
+
+    req.customer = decoded;
+
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      message: "Your session has expired. Please sign in again."
+    });
+  }
+}
+
+// Middleware that optionally authenticates a customer (does not require it)
+function optionalCustomer(req, res, next) {
+  const authorization = req.headers.authorization || "";
+
+  if (!authorization.startsWith("Bearer ")) {
+    req.customer = null;
+    return next();
+  }
+
+  const token = authorization.slice(7);
+
+  try {
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    if (decoded.role === "customer") {
+      req.customer = decoded;
+    } else {
+      req.customer = null;
+    }
+  } catch (error) {
+    req.customer = null;
+  }
+
+  next();
+}
 
 app.get("/", (req, res) => {
   res.send("Floral Haven backend is running!");
@@ -226,8 +392,12 @@ app.get("/api/products", (req, res) => {
 });
 
 // Save a new order
-app.post("/api/orders", (req, res) => {
-  const { items, customer } = req.body;
+app.post("/api/orders", optionalCustomer, (req, res) => {
+  const {
+    items,
+    customer,
+    rewardPoints = 0
+  } = req.body;
 
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({
@@ -305,23 +475,109 @@ app.post("/api/orders", (req, res) => {
     0
   );
 
+  const customerId = req.customer ? req.customer.id : null;
+
+  // Handle reward points redemptions (server-side verification)
+  let discount = 0;
+  let pointsRedeemed = 0;
+
+  if (rewardPoints > 0) {
+    if (!customerId) {
+      return res.status(401).json({
+        message: "Please sign in to use rewards."
+      });
+    }
+
+    if (!REWARDS[rewardPoints]) {
+      return res.status(400).json({
+        message: "Invalid reward selected."
+      });
+    }
+
+    const account = db
+      .prepare(`
+        SELECT points
+        FROM customers
+        WHERE id = ?
+      `)
+      .get(customerId);
+
+    if (!account) {
+      return res.status(404).json({
+        message: "Customer account not found."
+      });
+    }
+
+    if (account.points < rewardPoints) {
+      return res.status(400).json({
+        message: "You do not have enough reward points."
+      });
+    }
+
+    pointsRedeemed = rewardPoints;
+    discount = REWARDS[rewardPoints];
+  }
+
+  const total = Math.max(0, subtotal - discount);
+
   const result = db
     .prepare(`
-      INSERT INTO orders (items, subtotal, customer)
-      VALUES (?, ?, ?)
+      INSERT INTO orders (
+        items,
+        subtotal,
+        customer,
+        customer_id,
+        discount,
+        points_redeemed,
+        total
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       JSON.stringify(verifiedItems),
       subtotal,
-      JSON.stringify(customer)
+      JSON.stringify(customer),
+      customerId,
+      discount,
+      pointsRedeemed,
+      total
     );
 
   console.log("Order saved to database. ID:", result.lastInsertRowid);
 
+  let pointsEarned = 0;
+  let totalPoints = 0;
+
+  if (customerId) {
+    // Customer earns points based on what they actually paid
+    pointsEarned = Math.floor(total);
+
+    db.prepare(`
+      UPDATE customers
+      SET points = points - ? + ?
+      WHERE id = ?
+    `).run(pointsRedeemed, pointsEarned, customerId);
+
+    const updatedCustomer = db
+      .prepare(`
+        SELECT points
+        FROM customers
+        WHERE id = ?
+      `)
+      .get(customerId);
+
+    totalPoints = updatedCustomer ? updatedCustomer.points : 0;
+  }
+
   res.status(201).json({
     message: "Order saved successfully!",
     orderId: result.lastInsertRowid,
-    subtotal
+    subtotal,
+    discount,
+    total,
+    pointsRedeemed,
+    pointsEarned,
+    totalPoints
   });
 });
 
@@ -387,6 +643,48 @@ app.patch("/api/orders/:id/status", (req, res) => {
 // ----------------------------------
 // ADMIN PRODUCT MANAGEMENT
 // ----------------------------------
+
+// Admin login
+app.post("/api/admin/login", async (req, res) => {
+  const { username, password } = req.body;
+
+  if (
+    !username ||
+    !password ||
+    username !== process.env.ADMIN_USERNAME
+  ) {
+    return res.status(401).json({
+      message: "Incorrect username or password."
+    });
+  }
+
+  const passwordMatches = await bcrypt.compare(
+    password,
+    process.env.ADMIN_PASSWORD_HASH
+  );
+
+  if (!passwordMatches) {
+    return res.status(401).json({
+      message: "Incorrect username or password."
+    });
+  }
+
+  const token = jwt.sign(
+    {
+      username,
+      role: "admin"
+    },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: "8h"
+    }
+  );
+
+  res.json({
+    message: "Login successful.",
+    token
+  });
+});
 
 // View ALL products, including hidden/sold-out products
 app.get("/api/admin/products", (req, res) => {
@@ -567,6 +865,199 @@ app.post(
     });
   }
 );
+
+// Customer registration
+app.post("/api/customers/register", async (req, res) => {
+  const {
+    name,
+    email,
+    password,
+    phone = ""
+  } = req.body;
+
+  if (!name || !email || !password) {
+    return res.status(400).json({
+      message: "Name, email, and password are required."
+    });
+  }
+
+  if (password.length < 8) {
+    return res.status(400).json({
+      message: "Password must be at least 8 characters."
+    });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const existingCustomer = db
+    .prepare(`
+      SELECT id
+      FROM customers
+      WHERE email = ?
+    `)
+    .get(normalizedEmail);
+
+  if (existingCustomer) {
+    return res.status(409).json({
+      message: "An account with this email already exists."
+    });
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+
+  const result = db
+    .prepare(`
+      INSERT INTO customers
+      (name, email, password_hash, phone)
+      VALUES (?, ?, ?, ?)
+    `)
+    .run(
+      name.trim(),
+      normalizedEmail,
+      passwordHash,
+      phone.trim()
+    );
+
+  const token = jwt.sign(
+    {
+      id: Number(result.lastInsertRowid),
+      email: normalizedEmail,
+      role: "customer"
+    },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: "7d"
+    }
+  );
+
+  res.status(201).json({
+    message: "Account created successfully.",
+    token,
+    customer: {
+      id: Number(result.lastInsertRowid),
+      name: name.trim(),
+      email: normalizedEmail,
+      points: 0
+    }
+  });
+});
+
+// Get current customer info (requires auth)
+app.get(
+  "/api/customers/me",
+  requireCustomer,
+  (req, res) => {
+    const customer = db
+      .prepare(`
+        SELECT
+          id,
+          name,
+          email,
+          phone,
+          points,
+          created_at
+        FROM customers
+        WHERE id = ?
+      `)
+      .get(req.customer.id);
+
+    if (!customer) {
+      return res.status(404).json({
+        message: "Customer not found."
+      });
+    }
+
+    res.json(customer);
+  }
+);
+
+// Get orders for current customer (requires auth)
+app.get(
+  "/api/customers/me/orders",
+  requireCustomer,
+  (req, res) => {
+    const orders = db
+      .prepare(`
+        SELECT *
+        FROM orders
+        WHERE customer_id = ?
+        ORDER BY id DESC
+      `)
+      .all(req.customer.id);
+
+    const formattedOrders = orders.map((order) => ({
+      ...order,
+      items: JSON.parse(order.items),
+      customer: order.customer ? JSON.parse(order.customer) : null
+    }));
+
+    res.json(formattedOrders);
+  }
+);
+
+// Customer login
+app.post("/api/customers/login", async (req, res) => {
+  const { email, password } = req.body;
+
+  if (!email || !password) {
+    return res.status(400).json({
+      message: "Email and password are required."
+    });
+  }
+
+  const normalizedEmail = email
+    .trim()
+    .toLowerCase();
+
+  const customer = db
+    .prepare(`
+      SELECT *
+      FROM customers
+      WHERE email = ?
+    `)
+    .get(normalizedEmail);
+
+  if (!customer) {
+    return res.status(401).json({
+      message: "Incorrect email or password."
+    });
+  }
+
+  const passwordMatches = await bcrypt.compare(
+    password,
+    customer.password_hash
+  );
+
+  if (!passwordMatches) {
+    return res.status(401).json({
+      message: "Incorrect email or password."
+    });
+  }
+
+  const token = jwt.sign(
+    {
+      id: customer.id,
+      email: customer.email,
+      role: "customer"
+    },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: "7d"
+    }
+  );
+
+  res.json({
+    message: "Login successful.",
+    token,
+    customer: {
+      id: customer.id,
+      name: customer.name,
+      email: customer.email,
+      phone: customer.phone,
+      points: customer.points
+    }
+  });
+});
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
