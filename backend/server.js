@@ -152,12 +152,6 @@ if (
   `).run();
 }
 
-// Reward definitions (points -> dollar discount)
-const REWARDS = {
-  500: 5,
-  1000: 15
-};
-
 // Create products table and seed starter products if missing
 db.prepare(`
   CREATE TABLE IF NOT EXISTS products (
@@ -397,194 +391,18 @@ app.get("/api/products", (req, res) => {
   res.json(formattedProducts);
 });
 
-// Save a new order
+// Save stock, rewards, order and retry receipt atomically.
+const checkout = require("./checkout")(db);
 app.post("/api/orders", optionalCustomer, (req, res) => {
-  const {
-    items,
-    customer,
-    rewardPoints = 0
-  } = req.body;
-
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({
-      message: "Order must contain at least one item."
+  try {
+    const result = checkout(req.body, req.customer ? req.customer.id : null);
+    res.status(result.replayed ? 200 : 201).json(result.data);
+  } catch (error) {
+    if (!error.status) console.error("Checkout failed:", error);
+    res.status(error.status || 500).json({
+      message: error.status ? error.message : "Unable to place your order. Please try again."
     });
   }
-
-  if (
-    !customer ||
-    !customer.name ||
-    !customer.email ||
-    !customer.phone ||
-    !customer.address ||
-    !customer.deliveryDate
-  ) {
-    return res.status(400).json({
-      message: "Please complete all customer information."
-    });
-  }
-
-  // Get real product information from the backend (verify against DB)
-  const verifiedItems = items
-    .map((item) => {
-      const product = db
-        .prepare(`
-          SELECT *
-          FROM products
-          WHERE id = ? AND active = 1
-        `)
-        .get(item.id);
-
-      if (!product) {
-        return null;
-      }
-
-      const quantity = Math.max(1, Number(item.quantity) || 1);
-
-      if (quantity > product.stock) {
-        return {
-          error: true,
-          name: product.name,
-          stock: product.stock
-        };
-      }
-
-      return {
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        imageKey: product.image_key,
-        tag: product.tag,
-        quantity: quantity
-      };
-    });
-
-  const invalidItem = verifiedItems.find((item) => item === null);
-
-  if (invalidItem) {
-    return res.status(400).json({
-      message: "One or more products are invalid."
-    });
-  }
-
-  const stockProblem = verifiedItems.find((item) => item.error);
-
-  if (stockProblem) {
-    return res.status(400).json({
-      message: `Only ${stockProblem.stock} ${stockProblem.name} available.`
-    });
-  }
-
-  // Backend calculates the price using quantities
-  const subtotal = verifiedItems.reduce(
-    (total, product) => total + product.price * product.quantity,
-    0
-  );
-
-  const customerId = req.customer ? req.customer.id : null;
-
-  // Handle reward points redemptions (server-side verification)
-  let discount = 0;
-  let pointsRedeemed = 0;
-
-  if (rewardPoints > 0) {
-    if (!customerId) {
-      return res.status(401).json({
-        message: "Please sign in to use rewards."
-      });
-    }
-
-    if (!REWARDS[rewardPoints]) {
-      return res.status(400).json({
-        message: "Invalid reward selected."
-      });
-    }
-
-    const account = db
-      .prepare(`
-        SELECT points
-        FROM customers
-        WHERE id = ?
-      `)
-      .get(customerId);
-
-    if (!account) {
-      return res.status(404).json({
-        message: "Customer account not found."
-      });
-    }
-
-    if (account.points < rewardPoints) {
-      return res.status(400).json({
-        message: "You do not have enough reward points."
-      });
-    }
-
-    pointsRedeemed = rewardPoints;
-    discount = REWARDS[rewardPoints];
-  }
-
-  const total = Math.max(0, subtotal - discount);
-
-  const result = db
-    .prepare(`
-      INSERT INTO orders (
-        items,
-        subtotal,
-        customer,
-        customer_id,
-        discount,
-        points_redeemed,
-        total
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `)
-    .run(
-      JSON.stringify(verifiedItems),
-      subtotal,
-      JSON.stringify(customer),
-      customerId,
-      discount,
-      pointsRedeemed,
-      total
-    );
-
-  console.log("Order saved to database. ID:", result.lastInsertRowid);
-
-  let pointsEarned = 0;
-  let totalPoints = 0;
-
-  if (customerId) {
-    // Customer earns points based on what they actually paid
-    pointsEarned = Math.floor(total);
-
-    db.prepare(`
-      UPDATE customers
-      SET points = points - ? + ?
-      WHERE id = ?
-    `).run(pointsRedeemed, pointsEarned, customerId);
-
-    const updatedCustomer = db
-      .prepare(`
-        SELECT points
-        FROM customers
-        WHERE id = ?
-      `)
-      .get(customerId);
-
-    totalPoints = updatedCustomer ? updatedCustomer.points : 0;
-  }
-
-  res.status(201).json({
-    message: "Order saved successfully!",
-    orderId: result.lastInsertRowid,
-    subtotal,
-    discount,
-    total,
-    pointsRedeemed,
-    pointsEarned,
-    totalPoints
-  });
 });
 
 // View saved orders

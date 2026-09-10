@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import {
   Search, ShoppingBag, User, Menu, X, ArrowRight,
   Flower2, Gift, Leaf, Heart, Instagram, Facebook
@@ -126,6 +126,9 @@ function App() {
   const [cartItems, setCartItems] = useState([])
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const checkoutBusy = useRef(false);
+  const checkoutAttempt = useRef(null);
 
   const [adminToken, setAdminToken] = useState(
     localStorage.getItem("floralAdminToken") || ""
@@ -160,6 +163,10 @@ function App() {
   const checkoutTotal = Math.max(0, subtotal - rewardDiscount);
 
   const addToCart = (product, quantity = 1) => {
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(product.stock) || product.stock < 1) {
+      alert("This product is currently unavailable.");
+      return;
+    }
     setCartItems((items) => {
       const existingItem = items.find((item) => item.id === product.id);
 
@@ -170,7 +177,7 @@ function App() {
                 ...item,
                 quantity: Math.min(
                   (item.quantity || 1) + quantity,
-                  product.stock || 99
+                  product.stock
                 )
               }
             : item
@@ -181,7 +188,7 @@ function App() {
         ...items,
         {
           ...product,
-          quantity: quantity
+          quantity: Math.min(quantity, product.stock)
         }
       ];
     });
@@ -195,7 +202,7 @@ function App() {
 
         const newQuantity = Math.max(
           1,
-          Math.min((item.quantity || 1) + change, item.stock || 99)
+          Math.min((item.quantity || 1) + change, item.stock ?? 0)
         );
 
         return { ...item, quantity: newQuantity };
@@ -291,6 +298,7 @@ function App() {
     }));
   };
   const handleCheckout = async () => {
+    if (checkoutBusy.current) return;
     if (cartItems.length === 0) {
       alert("Your cart is empty.");
       return;
@@ -308,12 +316,19 @@ function App() {
     }
 
     const order = {
-      items: cartItems,
+      items: cartItems.map(({ id, quantity }) => ({ id, quantity })),
       customer: customer,
       rewardPoints
     };
 
+    checkoutBusy.current = true;
+    setIsPlacingOrder(true);
     try {
+      // Reuse the same key after a lost response; the server returns the saved order.
+      const fingerprint = JSON.stringify({ order, customerToken });
+      if (!checkoutAttempt.current || checkoutAttempt.current.fingerprint !== fingerprint) {
+        checkoutAttempt.current = { fingerprint, requestId: crypto.randomUUID() };
+      }
       const response = await fetch("http://localhost:5000/api/orders", {
         method: "POST",
         headers: {
@@ -322,7 +337,7 @@ function App() {
             Authorization: `Bearer ${customerToken}`
           })
         },
-        body: JSON.stringify(order)
+        body: JSON.stringify({ ...order, requestId: checkoutAttempt.current.requestId })
       });
 
       const data = await response.json();
@@ -346,6 +361,11 @@ function App() {
         setCustomerPoints(data.totalPoints);
       }
 
+      checkoutAttempt.current = null;
+      setProducts((current) => current.map((product) => ({
+        ...product,
+        stock: Math.max(0, (product.stock ?? 0) - (order.items.find((item) => item.id === product.id)?.quantity || 0))
+      })));
       setRewardPoints(0);
 
       setCartItems([]);
@@ -363,7 +383,10 @@ function App() {
 
     } catch (error) {
       console.error("Checkout error:", error);
-      alert("Something went wrong placing your order.");
+      alert("We couldn't confirm your order. Please retry without changing your cart to check the same order safely.");
+    } finally {
+      checkoutBusy.current = false;
+      setIsPlacingOrder(false);
     }
   };
 
@@ -684,8 +707,8 @@ function App() {
               </div>
             </div>
 
-            <button className="place-order-button" onClick={handleCheckout}>
-              Place Order
+            <button className="place-order-button" onClick={handleCheckout} disabled={isPlacingOrder} aria-busy={isPlacingOrder}>
+              {isPlacingOrder ? "Placing Order…" : "Place Order"}
             </button>
 
           </div>

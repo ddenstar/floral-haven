@@ -36,10 +36,25 @@ function Admin({ token, onLogout }) {
         }
       });
 
+      if (response.status === 401 || response.status === 403) {
+        onLogout();
+        return;
+      }
+
       const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load orders.");
+      }
+
+      if (!Array.isArray(data)) {
+        throw new Error("The server returned an invalid order list.");
+      }
+
       setOrders(data);
     } catch (error) {
       console.error("Error loading orders:", error);
+      setOrders([]);
     }
   };
 
@@ -58,10 +73,25 @@ function Admin({ token, onLogout }) {
         }
       );
 
+      if (response.status === 401 || response.status === 403) {
+        onLogout();
+        return;
+      }
+
       const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load products.");
+      }
+
+      if (!Array.isArray(data)) {
+        throw new Error("The server returned an invalid product list.");
+      }
+
       setProducts(data);
     } catch (error) {
       console.error("Error loading products:", error);
+      setProducts([]);
     }
   };
 
