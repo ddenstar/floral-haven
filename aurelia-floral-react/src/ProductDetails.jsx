@@ -1,8 +1,34 @@
 import React, { useState } from "react";
 import { ArrowLeft, ShoppingBag } from "lucide-react";
 
-function ProductDetails({ product, onBack, onAddToCart }) {
+function ProductDetails({
+  product,
+  onBack,
+  onAddToCart,
+  addOns = []
+}) {
   const [quantity, setQuantity] = useState(1);
+  const [selectedAddOnIds, setSelectedAddOnIds] = useState([]);
+
+  const selectedAddOns = addOns.filter((addOn) =>
+    selectedAddOnIds.includes(addOn.id)
+  );
+
+  const extrasTotal = selectedAddOns.reduce(
+    (total, addOn) => total + Number(addOn.price),
+    0
+  );
+
+  const arrangementTotal =
+    (Number(product?.price || 0) + extrasTotal) * quantity;
+
+  const toggleAddOn = (id) => {
+    setSelectedAddOnIds((current) =>
+      current.includes(id)
+        ? current.filter((selectedId) => selectedId !== id)
+        : [...current, id]
+    );
+  };
   if (!product) {
     return (
       <div className="product-details-page">
@@ -74,6 +100,29 @@ function ProductDetails({ product, onBack, onAddToCart }) {
             )}
           </div>
 
+          {addOns.length > 0 && (
+            <fieldset className="product-addons">
+              <legend>Add something extra</legend>
+              <p>Optional extras, priced per arrangement.</p>
+
+              {addOns.map((addOn) => (
+                <label className="product-addon-option" key={addOn.id}>
+                  <input
+                    type="checkbox"
+                    checked={selectedAddOnIds.includes(addOn.id)}
+                    onChange={() => toggleAddOn(addOn.id)}
+                  />
+
+                  <span>{addOn.name}</span>
+
+                  <strong>
+                    +${Number(addOn.price).toFixed(2)}
+                  </strong>
+                </label>
+              ))}
+            </fieldset>
+          )}
+
           <div className="product-quantity">
             <span>Quantity</span>
 
@@ -104,13 +153,17 @@ function ProductDetails({ product, onBack, onAddToCart }) {
             className="product-details-cart-button"
             disabled={product.stock <= 0}
             onClick={() => {
-              onAddToCart(product, quantity);
+              onAddToCart(
+              product,
+              quantity,
+              selectedAddOns.map((addOn) => addOn.id)
+            );
             }}
           >
             <ShoppingBag size={19} />
 
             {product.stock > 0
-              ? `Add ${quantity} to Cart`
+              ? `Add ${quantity} to Cart — $${arrangementTotal.toFixed(2)}`
               : "Sold Out"}
           </button>
 

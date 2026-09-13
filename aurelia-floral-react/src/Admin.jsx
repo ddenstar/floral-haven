@@ -5,6 +5,10 @@ function Admin({ token, onLogout }) {
 
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
+  const [addOns, setAddOns] = useState([]);
+  const [addOnsError, setAddOnsError] = useState("");
+  const [savingAddOnId, setSavingAddOnId] = useState(null);
+  const [addOnsMessage, setAddOnsMessage] = useState("");
   const [loading, setLoading] = useState(true);
 
   const [editingId, setEditingId] = useState(null);
@@ -15,7 +19,7 @@ function Admin({ token, onLogout }) {
     price: "",
     imageKey: "",
     tag: "",
-    category: "Flowers",
+    category: "",
     description: "",
     stock: 10
   });
@@ -95,8 +99,104 @@ function Admin({ token, onLogout }) {
     }
   };
 
+  const saveAddOn = async (addOn) => {
+    const price =
+      addOn.price === "" || addOn.price === null
+        ? null
+        : Number(addOn.price);
+
+    if (price === null || !Number.isFinite(price) || price < 0) {
+      setAddOnsError("Please enter a valid price before saving.");
+      setAddOnsMessage("");
+      return;
+    }
+
+    setSavingAddOnId(addOn.id);
+    setAddOnsError("");
+    setAddOnsMessage("");
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/admin/add-ons/${addOn.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            price,
+            active: addOn.active
+          })
+        }
+      );
+
+      if (response.status === 401 || response.status === 403) {
+        onLogout();
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to save the price.");
+      }
+
+      setAddOns((current) =>
+        current.map((item) =>
+          item.id === addOn.id ? data.addOn : item
+        )
+      );
+
+      setAddOnsMessage(`${addOn.name} price saved.`);
+    } catch (error) {
+      setAddOnsError(error.message);
+    } finally {
+      setSavingAddOnId(null);
+    }
+  };
+
+  const loadAddOns = async () => {
+    try {
+      setAddOnsError("");
+
+      const response = await fetch(
+        "http://localhost:5000/api/admin/add-ons",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      if (response.status === 401 || response.status === 403) {
+        onLogout();
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load extras.");
+      }
+
+      if (!Array.isArray(data)) {
+        throw new Error("The server returned an invalid extras list.");
+      }
+
+      setAddOns(data);
+    } catch (error) {
+      console.error("Error loading extras:", error);
+      setAddOnsError(error.message);
+    }
+  };
+
   useEffect(() => {
-    Promise.all([loadOrders(), loadProducts()]).finally(() => {
+    Promise.all([
+      loadOrders(),
+      loadProducts(),
+      loadAddOns()
+    ]).finally(() => {
       setLoading(false);
     });
   }, []);
@@ -221,7 +321,7 @@ function Admin({ token, onLogout }) {
         price: "",
         imageKey: "",
         tag: "",
-        category: "Flowers",
+        category: "",
         description: "",
         stock: 10
       });
@@ -538,6 +638,17 @@ function Admin({ token, onLogout }) {
                       <small className="admin-item-quantity">
                         Qty: {item.quantity || 1}
                       </small>
+
+                      {Array.isArray(item.addOns) && item.addOns.length > 0 && (
+                        <ul className="admin-order-extras">
+                          {item.addOns.map((extra) => (
+                            <li key={extra.id}>
+                              {extra.name} — Qty: {item.quantity || 1}
+                              {" "}(${Number(extra.price).toFixed(2)} each)
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
 
                     <span>
@@ -623,16 +734,32 @@ function Admin({ token, onLogout }) {
               }
             />
 
-            <input
-              placeholder="Category"
-              value={newProduct.category}
-              onChange={(e) =>
-                setNewProduct({
-                  ...newProduct,
-                  category: e.target.value
-                })
-              }
-            />
+            <label className="admin-category-field">
+              Category
+              <select
+                value={newProduct.category || ""}
+                onChange={(e) =>
+                  setNewProduct({
+                    ...newProduct,
+                    category: e.target.value
+                  })
+                }
+                required
+              >
+                <option value="" disabled>Select a category</option>
+                <option value="Everyday Bouquets">Everyday Bouquets</option>
+                <option value="Romantic Arrangements">Romantic Arrangements</option>
+                <option value="Birthdays">Birthdays</option>
+                <option value="Congratulations">Congratulations</option>
+                <option value="Sympathy & Funeral Flowers">
+                  Sympathy &amp; Funeral Flowers
+                </option>
+                <option value="Roses">Roses</option>
+                <option value="Chocolate Strawberry Arrangements">
+                  Chocolate Strawberry Arrangements
+                </option>
+              </select>
+            </label>
 
             <input
               type="number"
@@ -663,6 +790,83 @@ function Admin({ token, onLogout }) {
 
           </form>
 
+          <section className="admin-addons">
+            <h2>Arrangement Extras</h2>
+            <p>
+              Set prices and availability for each extra, then click Save Extra.
+            </p>
+
+            {addOnsError && <p role="alert">{addOnsError}</p>}
+            {addOnsMessage && <p role="status">{addOnsMessage}</p>}
+
+            <div className="admin-addons-grid">
+              {addOns.map((addOn) => (
+                <div className="admin-addon-card" key={addOn.id}>
+                  <h3>{addOn.name}</h3>
+
+                  <label htmlFor={`addon-price-${addOn.id}`}>
+                    Price per arrangement ($)
+                  </label>
+
+                  <input
+                    id={`addon-price-${addOn.id}`}
+                    type="number"
+                    min="0"
+                    max="10000"
+                    step="0.01"
+                    placeholder="Enter price"
+                    value={addOn.price ?? ""}
+                    disabled={savingAddOnId !== null}
+                    onChange={(e) => {
+                      const value = e.target.value;
+
+                      setAddOns((current) =>
+                        current.map((item) =>
+                          item.id === addOn.id
+                            ? { ...item, price: value }
+                            : item
+                        )
+                      );
+
+                      setAddOnsMessage("");
+                    }}
+                  />
+
+                  <label className="admin-addon-toggle">
+                    <input
+                      type="checkbox"
+                      checked={addOn.active === 1}
+                      disabled={savingAddOnId !== null}
+                      onChange={(e) => {
+                        const active = e.target.checked ? 1 : 0;
+
+                        setAddOns((current) =>
+                          current.map((item) =>
+                            item.id === addOn.id
+                              ? { ...item, active }
+                              : item
+                          )
+                        );
+
+                        setAddOnsMessage("");
+                      }}
+                    />
+
+                    <span>Available to customers</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={savingAddOnId !== null}
+                    onClick={() => saveAddOn(addOn)}
+                  >
+                    {savingAddOnId === addOn.id ? "Saving…" : "Save Extra"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
           <h2>Your Products</h2>
 
           <div className="admin-products-grid">
@@ -684,6 +888,33 @@ function Admin({ token, onLogout }) {
                         })
                       }
                     />
+
+                    <label className="admin-category-field">
+                      Category
+                      <select
+                        value={editProduct.category || ""}
+                        onChange={(e) =>
+                          setEditProduct({
+                            ...editProduct,
+                            category: e.target.value
+                          })
+                        }
+                      >
+                        <option value="">Select a category</option>
+                        <option value="Flowers">Flowers (uncategorized)</option>
+                        <option value="Everyday Bouquets">Everyday Bouquets</option>
+                        <option value="Romantic Arrangements">Romantic Arrangements</option>
+                        <option value="Birthdays">Birthdays</option>
+                        <option value="Congratulations">Congratulations</option>
+                        <option value="Sympathy & Funeral Flowers">
+                          Sympathy &amp; Funeral Flowers
+                        </option>
+                        <option value="Roses">Roses</option>
+                        <option value="Chocolate Strawberry Arrangements">
+                          Chocolate Strawberry Arrangements
+                        </option>
+                      </select>
+                    </label>
 
                     <input
                       type="number"

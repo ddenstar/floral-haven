@@ -31,6 +31,19 @@ const initialProducts = [
 ]
 
 function App() {
+  const [selectedCategory, setSelectedCategory] = useState("All");
+
+  const shopCategories = [
+    "All",
+    "Everyday Bouquets",
+    "Romantic Arrangements",
+    "Birthdays",
+    "Congratulations",
+    "Sympathy & Funeral Flowers",
+    "Roses",
+    "Chocolate Strawberry Arrangements"
+  ];
+
   const [currentHash, setCurrentHash] = useState(
     window.location.hash
   );
@@ -42,6 +55,40 @@ function App() {
 
   const [customerPoints, setCustomerPoints] = useState(0);
   const [rewardPoints, setRewardPoints] = useState(0);
+  const [addOns, setAddOns] = useState([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadAddOns = async () => {
+      try {
+        const response = await fetch(
+          "http://localhost:5000/api/add-ons",
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load arrangement extras.");
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+          throw new Error("Invalid arrangement extras list.");
+        }
+
+        setAddOns(data);
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          console.error("Extras loading error:", error);
+        }
+      }
+    };
+
+    loadAddOns();
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     fetch("http://localhost:5000/api/products")
@@ -148,10 +195,31 @@ function App() {
     0
   );
 
-  const subtotal = cartItems.reduce(
-    (total, item) => total + item.price * (item.quantity || 1),
-    0
-  );
+  const getCartItemUnitPrice = (item) => {
+    const extrasCents = (item.addOnIds || []).reduce(
+      (total, id) => {
+        const addOn = addOns.find((extra) => extra.id === id);
+
+        return total + (
+          addOn ? Math.round(Number(addOn.price) * 100) : 0
+        );
+      },
+      0
+    );
+
+    return (
+      Math.round(Number(item.price) * 100) + extrasCents
+    ) / 100;
+  };
+
+  const subtotal =
+    cartItems.reduce(
+      (total, item) =>
+        total +
+        Math.round(getCartItemUnitPrice(item) * 100) *
+          (item.quantity || 1),
+      0
+    ) / 100;
 
   const rewardDiscount =
     rewardPoints === 500
@@ -162,23 +230,59 @@ function App() {
 
   const checkoutTotal = Math.max(0, subtotal - rewardDiscount);
 
-  const addToCart = (product, quantity = 1) => {
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(product.stock) || product.stock < 1) {
+  const addToCart = (product, quantity = 1, addOnIds = []) => {
+    if (
+      !Number.isSafeInteger(quantity) ||
+      quantity < 1 ||
+      !Number.isSafeInteger(product.stock) ||
+      product.stock < 1
+    ) {
       alert("This product is currently unavailable.");
       return;
     }
-    setCartItems((items) => {
-      const existingItem = items.find((item) => item.id === product.id);
 
-      if (existingItem) {
-        return items.map((item) =>
-          item.id === product.id
+    // Keep the same extras in a consistent order.
+    const selectedIds = [...new Set(addOnIds)].sort();
+
+    // Each product-and-extras combination gets its own cart row.
+    const cartKey = JSON.stringify([product.id, selectedIds]);
+
+    setCartItems((items) => {
+      // Stock is shared across every variation of this product.
+      const quantityInCart = items
+        .filter((item) => item.id === product.id)
+        .reduce((total, item) => total + item.quantity, 0);
+
+      const availableQuantity = Math.max(
+        0,
+        product.stock - quantityInCart
+      );
+
+      const quantityToAdd = Math.min(quantity, availableQuantity);
+
+      if (quantityToAdd === 0) {
+        return items;
+      }
+
+      const existingIndex = items.findIndex((item) => {
+        const itemKey =
+          item.cartKey ||
+          JSON.stringify([
+            item.id,
+            [...new Set(item.addOnIds || [])].sort()
+          ]);
+
+        return itemKey === cartKey;
+      });
+
+      if (existingIndex !== -1) {
+        return items.map((item, index) =>
+          index === existingIndex
             ? {
                 ...item,
-                quantity: Math.min(
-                  (item.quantity || 1) + quantity,
-                  product.stock
-                )
+                cartKey,
+                addOnIds: selectedIds,
+                quantity: item.quantity + quantityToAdd
               }
             : item
         );
@@ -188,26 +292,48 @@ function App() {
         ...items,
         {
           ...product,
-          quantity: Math.min(quantity, product.stock)
+          cartKey,
+          addOnIds: selectedIds,
+          quantity: quantityToAdd
         }
       ];
     });
   };
 
 
-  const updateCartQuantity = (productId, change) => {
-    setCartItems((items) =>
-      items.map((item) => {
-        if (item.id !== productId) return item;
+  const updateCartQuantity = (cartKey, change) => {
+    setCartItems((items) => {
+      const target = items.find((item) => item.cartKey === cartKey);
 
-        const newQuantity = Math.max(
-          1,
-          Math.min((item.quantity || 1) + change, item.stock ?? 0)
-        );
+      if (!target) return items;
 
-        return { ...item, quantity: newQuantity };
-      })
-    );
+      // Other cart rows may contain the same bouquet with different extras.
+      const quantityInOtherRows = items
+        .filter(
+          (item) =>
+            item.id === target.id &&
+            item.cartKey !== cartKey
+        )
+        .reduce((total, item) => total + item.quantity, 0);
+
+      const maxQuantity = Math.max(
+        0,
+        (target.stock ?? 0) - quantityInOtherRows
+      );
+
+      if (maxQuantity < 1) return items;
+
+      const newQuantity = Math.max(
+        1,
+        Math.min(target.quantity + change, maxQuantity)
+      );
+
+      return items.map((item) =>
+        item.cartKey === cartKey
+          ? { ...item, quantity: newQuantity }
+          : item
+      );
+    });
   };
 
   if (isAdminPage && !adminToken) {
@@ -235,12 +361,14 @@ function App() {
   if (selectedProductId) {
     return (
       <ProductDetails
+        key={selectedProductId}
         product={selectedProduct}
+        addOns={addOns}
         onBack={() => {
           window.location.hash = "";
         }}
-        onAddToCart={(product, quantity) => {
-          addToCart(product, quantity);
+        onAddToCart={(product, quantity, addOnIds) => {
+          addToCart(product, quantity, addOnIds);
           setCartOpen(true);
         }}
       />
@@ -285,8 +413,10 @@ function App() {
       );
     }
 
-  const removeFromCart = (productId) => {
-    setCartItems((items) => items.filter((item) => item.id !== productId));
+  const removeFromCart = (cartKey) => {
+    setCartItems((items) =>
+      items.filter((item) => item.cartKey !== cartKey)
+    );
   }
 
   const handleCustomerChange = (event) => {
@@ -316,7 +446,11 @@ function App() {
     }
 
     const order = {
-      items: cartItems.map(({ id, quantity }) => ({ id, quantity })),
+      items: cartItems.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        addOnIds: item.addOnIds || []
+      })),
       customer: customer,
       rewardPoints
     };
@@ -417,9 +551,11 @@ function App() {
 
         <nav className="desktop-nav" aria-label="Main navigation">
           <a href="#shop">Shop Flowers</a>
-          <a href="#occasions">Occasions</a>
-          <a href="#designers">Designer&apos;s Choice</a>
-          <a href="#weddings">Weddings</a>
+          <a href="#custom-order">Order Custom Arrangement</a>
+          <a href="#events-rentals">Events &amp; Rentals</a>
+          <a href="#contact">Contact Us</a>
+          <a href="#faq">FAQ</a>
+          <a href="#gallery">Gallery</a>
           <a href="#about">Our Story</a>
         </nav>
 
@@ -492,18 +628,44 @@ function App() {
               <>
                 <div className="cart-items">
                   {cartItems.map((item) => (
-                    <div className="cart-item" key={item.id}>
+                    <div className="cart-item" key={item.cartKey}>
                       <img src={item.image} alt={item.name} />
 
                       <div className="cart-item-info">
                         <h3>{item.name}</h3>
                         <p>Seasonal florist arrangement</p>
-                        <strong>${item.price.toFixed(2)}</strong>
+
+                        {(item.addOnIds || []).length > 0 && (
+                          <ul className="cart-item-extras">
+                            {item.addOnIds.map((id) => {
+                              const extra = addOns.find((addOn) => addOn.id === id);
+
+                              return (
+                                <li key={id}>
+                                  {extra
+                                    ? `${extra.name} (+$${Number(extra.price).toFixed(2)} each)`
+                                    : "Selected extra unavailable — remove and re-add this arrangement"}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+
+                        <p>
+                          ${getCartItemUnitPrice(item).toFixed(2)} per arrangement
+                        </p>
+
+                        <strong>
+                          Line total: $
+                          {(
+                            getCartItemUnitPrice(item) * (item.quantity || 1)
+                          ).toFixed(2)}
+                        </strong>
 
                         <div className="cart-quantity-controls">
-                          <button onClick={() => updateCartQuantity(item.id, -1)}>−</button>
+                          <button onClick={() => updateCartQuantity(item.cartKey, -1)}>−</button>
                           <span>{item.quantity || 1}</span>
-                          <button onClick={() => updateCartQuantity(item.id, 1)}>+</button>
+                          <button onClick={() => updateCartQuantity(item.cartKey, 1)}>+</button>
                         </div>
 
                         <p className="cart-line-total">
@@ -513,7 +675,7 @@ function App() {
 
                       <button
                         className="remove-item"
-                        onClick={() => removeFromCart(item.id)}
+                        onClick={() => removeFromCart(item.cartKey)}
                         aria-label={`Remove ${item.name} from cart`}
                       >
                         <X size={18} />
@@ -732,10 +894,18 @@ function App() {
             </button>
           </div>
 
-          {['Shop Flowers', 'Occasions', 'Designer’s Choice', 'Weddings', 'Our Story'].map((label, i) => (
+          {[
+            { label: "Shop Flowers", href: "#shop" },
+            { label: "Order Custom Arrangement", href: "#custom-order" },
+            { label: "Events & Rentals", href: "#events-rentals" },
+            { label: "Contact Us", href: "#contact" },
+            { label: "FAQ", href: "#faq" },
+            { label: "Gallery", href: "#gallery" },
+            { label: "Our Story", href: "#about" }
+          ].map(({ label, href }) => (
             <a
-              key={label}
-              href={['#shop', '#occasions', '#designers', '#weddings', '#about'][i]}
+              key={href}
+              href={href}
               onClick={() => setMenuOpen(false)}
             >
               {label}
@@ -804,8 +974,41 @@ function App() {
             copy="A collection of customer-loved arrangements, designed in our signature romantic style."
           />
 
+          <div
+            className="shop-category-filters"
+            role="group"
+            aria-label="Filter flowers by category"
+          >
+            {shopCategories.map((category) => (
+              <button
+                key={category}
+                type="button"
+                className={
+                  selectedCategory === category
+                    ? "category-button active"
+                    : "category-button"
+                }
+                aria-pressed={selectedCategory === category}
+                onClick={() => setSelectedCategory(category)}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+
+          {selectedCategory !== "All" &&
+            !products.some((product) => product.category === selectedCategory) && (
+              <p role="status">No arrangements in this category yet.</p>
+            )}
+
           <div className="product-grid">
-            {products.map((product) => (
+            {products
+              .filter(
+                (product) =>
+                  selectedCategory === "All" ||
+                  product.category === selectedCategory
+              )
+              .map((product) => (
               <article
                 className="product-card"
                 key={product.id}

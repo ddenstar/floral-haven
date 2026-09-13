@@ -193,10 +193,22 @@ function CustomerAccount({ token, onLogout }) {
                   {order.items.map(
                     (item, index) => (
                       <div key={index}>
-                        <span>
-                          {item.name} ×{" "}
-                          {item.quantity || 1}
-                        </span>
+                        <div className="customer-order-item-details">
+                          <span>
+                            {item.name} × {item.quantity || 1}
+                          </span>
+
+                          {Array.isArray(item.addOns) && item.addOns.length > 0 && (
+                            <ul className="customer-order-extras">
+                              {item.addOns.map((extra) => (
+                                <li key={extra.id}>
+                                  {extra.name} — Qty: {item.quantity || 1}
+                                  {" "}(${Number(extra.price).toFixed(2)} each)
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
 
                         <span>
                           $

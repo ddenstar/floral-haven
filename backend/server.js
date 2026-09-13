@@ -168,6 +168,32 @@ db.prepare(`
   )
 `).run();
 
+// Optional extras for flower arrangements
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS add_ons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    price REAL CHECK (price IS NULL OR price >= 0),
+    active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+    CHECK (active = 0 OR price IS NOT NULL)
+  )
+`).run();
+
+// Create the starter extras without overwriting existing settings.
+const seedAddOns = db.transaction(() => {
+  const insertAddOn = db.prepare(`
+    INSERT INTO add_ons (name, price, active)
+    VALUES (?, NULL, 0)
+    ON CONFLICT(name) DO NOTHING
+  `);
+
+  for (const name of ["Teddy Bear", "Balloons", "Chocolates"]) {
+    insertAddOn.run(name);
+  }
+});
+
+seedAddOns();
+
 const productCount = db
   .prepare("SELECT COUNT(*) AS count FROM products")
   .get();
@@ -880,6 +906,101 @@ app.post("/api/customers/login", async (req, res) => {
       email: customer.email,
       phone: customer.phone,
       points: customer.points
+    }
+  });
+});
+
+// Storefront: show only enabled extras with prices.
+app.get("/api/add-ons", (req, res) => {
+  const addOns = db.prepare(`
+    SELECT id, name, price
+    FROM add_ons
+    WHERE active = 1 AND price IS NOT NULL
+    ORDER BY id
+  `).all();
+
+  res.json(addOns);
+});
+
+// Admin: show all extras, including disabled ones.
+app.get("/api/admin/add-ons", requireAdmin, (req, res) => {
+  const addOns = db.prepare(`
+    SELECT id, name, price, active
+    FROM add_ons
+    ORDER BY id
+  `).all();
+
+  res.json(addOns);
+});
+
+// Admin: update an extra's price and availability.
+app.patch("/api/admin/add-ons/:id", requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+
+  if (!Number.isSafeInteger(id) || id < 1) {
+    return res.status(400).json({
+      message: "Invalid add-on ID."
+    });
+  }
+
+  const existing = db.prepare(`
+    SELECT * FROM add_ons WHERE id = ?
+  `).get(id);
+
+  if (!existing) {
+    return res.status(404).json({
+      message: "Add-on not found."
+    });
+  }
+
+  const {
+    price = existing.price,
+    active = existing.active
+  } = req.body || {};
+
+  if (
+    price !== null &&
+    (
+      typeof price !== "number" ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      price > 10000 ||
+      Math.abs(price * 100 - Math.round(price * 100)) > 0.000001
+    )
+  ) {
+    return res.status(400).json({
+      message: "Enter a price from $0 to $10,000 with up to two decimal places."
+    });
+  }
+
+  if (active !== 0 && active !== 1) {
+    return res.status(400).json({
+      message: "Availability must be 0 or 1."
+    });
+  }
+
+  if (active === 1 && price === null) {
+    return res.status(400).json({
+      message: "Set a price before enabling this add-on."
+    });
+  }
+
+  const savedPrice =
+    price === null ? null : Math.round(price * 100) / 100;
+
+  db.prepare(`
+    UPDATE add_ons
+    SET price = ?, active = ?
+    WHERE id = ?
+  `).run(savedPrice, active, id);
+
+  res.json({
+    message: "Add-on updated successfully.",
+    addOn: {
+      id,
+      name: existing.name,
+      price: savedPrice,
+      active
     }
   });
 });

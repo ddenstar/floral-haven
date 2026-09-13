@@ -26,18 +26,70 @@ module.exports = function createCheckout(db) {
       fail(400, "Invalid reward selected.");
     }
 
-    // Combine repeated product IDs before comparing quantities with stock.
-    const quantities = new Map();
+    // Track each product-and-extras combination separately.
+    // Flower stock is shared across all combinations.
+    const combinations = new Map();
+    const productQuantities = new Map();
+
     for (const item of items) {
-      if (!item || !Number.isSafeInteger(item.id) || item.id <= 0 ||
-          !Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+      if (
+        !item ||
+        !Number.isSafeInteger(item.id) ||
+        item.id <= 0 ||
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity <= 0
+      ) {
         fail(400, "Products and quantities must be valid positive whole numbers.");
       }
-      const quantity = (quantities.get(item.id) || 0) + item.quantity;
-      if (!Number.isSafeInteger(quantity)) fail(400, "Invalid quantity.");
-      quantities.set(item.id, quantity);
+
+      const addOnIds =
+        item.addOnIds === undefined ? [] : item.addOnIds;
+
+      if (
+        !Array.isArray(addOnIds) ||
+        addOnIds.some((id) => !Number.isSafeInteger(id) || id <= 0) ||
+        new Set(addOnIds).size !== addOnIds.length
+      ) {
+        fail(400, "Invalid or repeated arrangement extras.");
+      }
+
+      const sortedIds = [...addOnIds].sort((a, b) => a - b);
+      const key = JSON.stringify([item.id, sortedIds]);
+      const existing = combinations.get(key);
+
+      const quantity = (existing?.quantity || 0) + item.quantity;
+      const productQuantity =
+        (productQuantities.get(item.id) || 0) + item.quantity;
+
+      if (
+        !Number.isSafeInteger(quantity) ||
+        !Number.isSafeInteger(productQuantity)
+      ) {
+        fail(400, "Invalid quantity.");
+      }
+
+      combinations.set(key, {
+        id: item.id,
+        quantity,
+        addOnIds: sortedIds
+      });
+
+      productQuantities.set(item.id, productQuantity);
     }
-    const sortedItems = [...quantities].sort((a, b) => a[0] - b[0]);
+
+    const sortedItems = [...combinations.values()]
+      .sort((a, b) => {
+        if (a.id !== b.id) return a.id - b.id;
+
+        const left = JSON.stringify(a.addOnIds);
+        const right = JSON.stringify(b.addOnIds);
+        return left < right ? -1 : left > right ? 1 : 0;
+      })
+      .map(({ id, quantity, addOnIds }) =>
+        addOnIds.length
+          ? [id, quantity, addOnIds]
+          : [id, quantity]
+      );
     const normalizedCustomer = Object.fromEntries(
       ["name", "email", "phone", "address", "deliveryDate", "message"].map(
         (key) => [key, typeof customer[key] === "string" ? customer[key].trim() : ""]
@@ -52,15 +104,86 @@ module.exports = function createCheckout(db) {
       return { replayed: true, data: JSON.parse(previous.response) };
     }
 
-    const verifiedItems = sortedItems.map(([id, quantity]) => {
-      const product = db.prepare("SELECT * FROM products WHERE id = ? AND active = 1").get(id);
-      if (!product) fail(400, "One or more products are no longer available. Please update your cart.");
-      if (!Number.isSafeInteger(product.stock) || product.stock < quantity) {
-        fail(409, `Only ${product.stock} ${product.name} available.`);
+    const verifiedItems = sortedItems.map(
+      ([id, quantity, addOnIds = []]) => {
+        const product = db.prepare(`
+          SELECT *
+          FROM products
+          WHERE id = ? AND active = 1
+        `).get(id);
+
+        if (!product) {
+          fail(
+            400,
+            "One or more products are no longer available. Please update your cart."
+          );
+        }
+
+        if (
+          !Number.isSafeInteger(product.stock) ||
+          product.stock < productQuantities.get(id)
+        ) {
+          fail(409, `Only ${product.stock} ${product.name} available.`);
+        }
+
+        if (!Number.isFinite(product.price) || product.price < 0) {
+          fail(400, "A product has an invalid price.");
+        }
+
+        const verifiedAddOns = addOnIds.map((addOnId) => {
+          const addOn = db.prepare(`
+            SELECT id, name, price
+            FROM add_ons
+            WHERE id = ? AND active = 1
+          `).get(addOnId);
+
+          if (
+            !addOn ||
+            !Number.isFinite(addOn.price) ||
+            addOn.price < 0
+          ) {
+            fail(
+              400,
+              "A selected extra is unavailable. Please update your cart."
+            );
+          }
+
+          return {
+            id: addOn.id,
+            name: addOn.name,
+            price: Math.round(addOn.price * 100) / 100
+          };
+        });
+
+        const basePriceCents = Math.round(product.price * 100);
+
+        const extrasCents = verifiedAddOns.reduce(
+          (sum, addOn) => sum + Math.round(addOn.price * 100),
+          0
+        );
+
+        const unitPriceCents = basePriceCents + extrasCents;
+
+        if (
+          !Number.isSafeInteger(unitPriceCents) ||
+          unitPriceCents < 0
+        ) {
+          fail(400, "Invalid arrangement total.");
+        }
+
+        return {
+          id,
+          name: product.name,
+          basePrice: basePriceCents / 100,
+          price: unitPriceCents / 100,
+          imageKey: product.image_key,
+          tag: product.tag,
+          quantity,
+          addOnIds,
+          addOns: verifiedAddOns
+        };
       }
-      if (!Number.isFinite(product.price) || product.price < 0) fail(400, "A product has an invalid price.");
-      return { id, name: product.name, price: product.price, imageKey: product.image_key, tag: product.tag, quantity };
-    });
+    );
     const subtotalCents = verifiedItems.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0);
     if (!Number.isSafeInteger(subtotalCents)) fail(400, "Order total is too large.");
     const subtotal = subtotalCents / 100;
