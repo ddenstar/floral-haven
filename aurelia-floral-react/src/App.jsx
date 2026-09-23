@@ -696,9 +696,6 @@ function App() {
                           <button onClick={() => updateCartQuantity(item.cartKey, 1)}>+</button>
                         </div>
 
-                        <p className="cart-line-total">
-                          Total: ${(item.price * (item.quantity || 1)).toFixed(2)}
-                        </p>
                       </div>
 
                       <button
