@@ -10,6 +10,8 @@ import ProductDetails from "./ProductDetails";
 import CustomerLogin from "./CustomerLogin";
 import CustomerAccount from "./CustomerAccount";
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 
 const IMAGES = {
   hero: 'https://images.unsplash.com/photo-1487530811176-3780de880c2d?auto=format&fit=crop&w=2000&q=88',
@@ -82,7 +84,7 @@ function App() {
     const loadAddOns = async () => {
       try {
         const response = await fetch(
-          "http://localhost:5000/api/add-ons",
+          `${API_BASE_URL}/api/add-ons`,
           { signal: controller.signal }
         );
 
@@ -110,7 +112,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    fetch("http://localhost:5000/api/products")
+    fetch(`${API_BASE_URL}/api/products`)
       .then((response) => response.json())
       .then((data) => {
           const productsWithImages = data.map((product) => ({
@@ -149,7 +151,7 @@ function App() {
     const loadCustomerRewards = async () => {
       try {
         const response = await fetch(
-          "http://localhost:5000/api/customers/me",
+          `${API_BASE_URL}/api/customers/me`,
           {
             headers: {
               Authorization: `Bearer ${customerToken}`
@@ -482,7 +484,7 @@ function App() {
       if (!checkoutAttempt.current || checkoutAttempt.current.fingerprint !== fingerprint) {
         checkoutAttempt.current = { fingerprint, requestId: crypto.randomUUID() };
       }
-      const response = await fetch("http://localhost:5000/api/orders", {
+      const response = await fetch(`${API_BASE_URL}/api/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
