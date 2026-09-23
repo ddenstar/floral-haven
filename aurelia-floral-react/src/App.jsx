@@ -32,6 +32,8 @@ const initialProducts = [
 
 function App() {
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef(null);
 
   const shopCategories = [
     "All",
@@ -48,6 +50,23 @@ function App() {
     window.location.hash
   );
   const [products, setProducts] = useState(initialProducts);
+
+  // Ignore accents, capitalization, and extra spaces when matching flower names.
+  const normalizeSearch = (value) => String(value || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const searchTerms = normalizeSearch(searchQuery).split(/\s+/).filter(Boolean);
+  const visibleProducts = products.filter((product) => {
+    const matchesCategory = selectedCategory === "All" ||
+      product.category === selectedCategory;
+    const searchableText = normalizeSearch(`${product.name || ""} ${product.category || ""}`);
+    return matchesCategory && searchTerms.every((term) => searchableText.includes(term));
+  });
+
+  const clearSearch = () => {
+    setSearchQuery("");
+    setSelectedCategory("All");
+    searchInputRef.current?.focus({ preventScroll: true });
+  };
 
   const [customerToken, setCustomerToken] = useState(
     localStorage.getItem("floralCustomerToken") || ""
@@ -560,7 +579,16 @@ function App() {
         </nav>
 
         <div className="header-actions">
-          <button className="icon-button" aria-label="Search">
+          <button
+            className="icon-button"
+            aria-label="Search"
+            aria-controls="flower-search"
+            onClick={() => {
+              window.location.hash = "shop";
+              searchInputRef.current?.focus({ preventScroll: true });
+              document.getElementById("shop")?.scrollIntoView({ block: "start" });
+            }}
+          >
             <Search size={18} />
           </button>
 
@@ -974,6 +1002,31 @@ function App() {
             copy="A collection of customer-loved arrangements, designed in our signature romantic style."
           />
 
+          <form className="shop-search" role="search" onSubmit={(event) => event.preventDefault()}>
+            <label htmlFor="flower-search">Find your flowers</label>
+            <div className="shop-search-field">
+              <Search size={19} aria-hidden="true" />
+              <input
+                ref={searchInputRef}
+                id="flower-search"
+                type="search"
+                placeholder="Search by flower name or category"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") clearSearch();
+                }}
+                aria-controls="flower-results"
+              />
+              {(searchQuery || selectedCategory !== "All") && (
+                <button type="button" onClick={clearSearch} aria-label="Clear search and filters">
+                  <X size={18} aria-hidden="true" />
+                  Clear
+                </button>
+              )}
+            </div>
+          </form>
+
           <div
             className="shop-category-filters"
             role="group"
@@ -996,19 +1049,25 @@ function App() {
             ))}
           </div>
 
-          {selectedCategory !== "All" &&
-            !products.some((product) => product.category === selectedCategory) && (
-              <p role="status">No arrangements in this category yet.</p>
-            )}
+          <p className="shop-search-summary" role="status" aria-live="polite" aria-atomic="true">
+            {visibleProducts.length} {visibleProducts.length === 1 ? "arrangement" : "arrangements"}
+            {searchTerms.length > 0 && <> matching “{searchQuery.trim()}”</>}
+            {selectedCategory !== "All" && <> in {selectedCategory}</>}
+          </p>
 
-          <div className="product-grid">
-            {products
-              .filter(
-                (product) =>
-                  selectedCategory === "All" ||
-                  product.category === selectedCategory
-              )
-              .map((product) => (
+          {visibleProducts.length === 0 && (
+            <div className="shop-search-empty">
+              <Flower2 size={30} aria-hidden="true" />
+              <h3>No flowers found</h3>
+              <p>Try another flower name or browse all our arrangements.</p>
+              <button type="button" className="button button-dark" onClick={clearSearch}>
+                Clear search and filters
+              </button>
+            </div>
+          )}
+
+          <div className="product-grid" id="flower-results">
+            {visibleProducts.map((product) => (
               <article
                 className="product-card"
                 key={product.id}
@@ -1050,7 +1109,7 @@ function App() {
             ))}
           </div>
 
-          <a className="button button-dark center-button" href="#shop">
+          <a className="button button-dark center-button" href="#shop" onClick={clearSearch}>
             Shop all flowers
           </a>
         </section>

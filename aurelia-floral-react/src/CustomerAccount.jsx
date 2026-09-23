@@ -11,7 +11,7 @@ function CustomerAccount({ token, onLogout }) {
         const [customerResponse, ordersResponse] =
           await Promise.all([
             fetch(
-              "http://localhost:5000/api/customers/me",
+              "/floral-haven/api/customers/me",
               {
                 headers: {
                   Authorization: `Bearer ${token}`
@@ -20,7 +20,7 @@ function CustomerAccount({ token, onLogout }) {
             ),
 
             fetch(
-              "http://localhost:5000/api/customers/me/orders",
+              "/floral-haven/api/customers/me/orders",
               {
                 headers: {
                   Authorization: `Bearer ${token}`
@@ -31,7 +31,8 @@ function CustomerAccount({ token, onLogout }) {
 
         if (
           customerResponse.status === 401 ||
-          ordersResponse.status === 401
+          ordersResponse.status === 401 ||
+          customerResponse.status === 403 || ordersResponse.status === 403
         ) {
           onLogout();
           return;
@@ -43,6 +44,9 @@ function CustomerAccount({ token, onLogout }) {
         const ordersData =
           await ordersResponse.json();
 
+        if (!customerResponse.ok || !ordersResponse.ok || !Array.isArray(ordersData)) {
+          throw new Error("Unable to load account details. Please refresh and try again.");
+        }
         setCustomer(customerData);
         setOrders(ordersData);
       } catch (error) {
@@ -164,7 +168,7 @@ function CustomerAccount({ token, onLogout }) {
                   <strong>Order Details</strong>
 
                   <span>
-                    ${Number(order.subtotal).toFixed(2)}
+                    ${Math.max(0, Number(order.subtotal) - Number(order.discount || 0)).toFixed(2)}
                   </span>
                 </div>
 

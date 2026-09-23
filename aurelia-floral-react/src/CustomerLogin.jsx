@@ -22,14 +22,15 @@ function CustomerLogin({ onLogin }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (loading) return;
 
     setError("");
     setLoading(true);
 
     const endpoint =
       mode === "login"
-        ? "http://localhost:5000/api/customers/login"
-        : "http://localhost:5000/api/customers/register";
+        ? "/floral-haven/api/customers/login"
+        : "/floral-haven/api/customers/register";
 
     try {
       const response = await fetch(endpoint, {
@@ -109,6 +110,8 @@ function CustomerLogin({ onLogin }) {
           <input
             type="email"
             name="email"
+            autoComplete="email"
+            autoCapitalize="none"
             value={form.email}
             onChange={updateField}
             required
@@ -118,6 +121,7 @@ function CustomerLogin({ onLogin }) {
           <input
             type="password"
             name="password"
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
             value={form.password}
             onChange={updateField}
             required
