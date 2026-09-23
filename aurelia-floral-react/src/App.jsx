@@ -379,6 +379,10 @@ function App() {
     );
   }
 
+  if (selectedProductId && !selectedProduct) {
+    return null;
+  }
+
   if (selectedProductId) {
     return (
       <ProductDetails
