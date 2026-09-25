@@ -394,6 +394,7 @@ function App() {
         }}
         onAddToCart={(product, quantity, addOnIds) => {
           addToCart(product, quantity, addOnIds);
+          window.location.hash = "";
           setCartOpen(true);
         }}
       />
