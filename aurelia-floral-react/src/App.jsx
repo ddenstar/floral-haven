@@ -756,6 +756,7 @@ function App() {
             <button
               className="checkout-close"
               onClick={() => setCheckoutOpen(false)}
+              aria-label="Close checkout"
             >
               <X size={22} />
             </button>
