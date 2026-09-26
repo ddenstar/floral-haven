@@ -128,7 +128,7 @@ function ProductDetails({
 
             <div className="quantity-controls">
               <button
-                aria-label="Decrease quantity"
+                aria-label="Decrease product quantity"
                 disabled={quantity <= 1}
                 onClick={() =>
                   setQuantity((current) => Math.max(1, current - 1))
@@ -140,7 +140,7 @@ function ProductDetails({
               <span>{quantity}</span>
 
               <button
-                aria-label="Increase quantity"
+                aria-label="Increase product quantity"
                 disabled={!product.stock || quantity >= product.stock}
                 onClick={() =>
                   setQuantity((current) =>
