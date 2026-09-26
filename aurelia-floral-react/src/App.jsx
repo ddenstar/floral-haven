@@ -698,9 +698,9 @@ function App() {
                         </strong>
 
                         <div className="cart-quantity-controls">
-                          <button onClick={() => updateCartQuantity(item.cartKey, -1)}>−</button>
+                          <button aria-label="Decrease quantity" onClick={() => updateCartQuantity(item.cartKey, -1)}>−</button>
                           <span>{item.quantity || 1}</span>
-                          <button onClick={() => updateCartQuantity(item.cartKey, 1)}>+</button>
+                          <button aria-label="Increase quantity" onClick={() => updateCartQuantity(item.cartKey, 1)}>+</button>
                         </div>
 
                       </div>
