@@ -642,7 +642,7 @@ function Admin({ token, onLogout }) {
                         resolveProductImage(item.imageKey, IMAGES) ||
                         ORDER_IMAGE_PLACEHOLDER
                       }
-                      alt=""
+                      alt={`${item.name?.trim() || "Unnamed product"} product image`}
                       onError={(event) => {
                         event.currentTarget.onerror = null;
                         event.currentTarget.src = ORDER_IMAGE_PLACEHOLDER;
