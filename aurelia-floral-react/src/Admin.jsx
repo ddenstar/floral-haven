@@ -1,4 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { IMAGES } from "./imageCatalog";
+import { resolveProductImage } from "./ipadSupport";
+
+const ORDER_IMAGE_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23eee9e4'/%3E%3Cpath d='M24 68l16-18 10 10 8-9 14 17H24z' fill='%23c9beb6'/%3E%3Ccircle cx='61' cy='34' r='7' fill='%23c9beb6'/%3E%3C/svg%3E";
 
 function Admin({ token, onLogout }) {
   const [activeTab, setActiveTab] = useState("orders");
@@ -632,7 +636,20 @@ function Admin({ token, onLogout }) {
                     className="admin-order-item"
                     key={index}
                   >
-                    <div>
+                    <img
+                      className="admin-order-item-image"
+                      src={
+                        resolveProductImage(item.imageKey, IMAGES) ||
+                        ORDER_IMAGE_PLACEHOLDER
+                      }
+                      alt=""
+                      onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src = ORDER_IMAGE_PLACEHOLDER;
+                      }}
+                    />
+
+                    <div className="admin-order-item-details">
                       <span>{item.name}</span>
 
                       <small className="admin-item-quantity">

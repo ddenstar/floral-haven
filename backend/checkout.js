@@ -71,7 +71,8 @@ module.exports = function createCheckout(db) {
       combinations.set(key, {
         id: item.id,
         quantity,
-        addOnIds: sortedIds
+        addOnIds: sortedIds,
+        imageKey: existing?.imageKey || item.imageKey || ""
       });
 
       productQuantities.set(item.id, productQuantity);
@@ -85,10 +86,10 @@ module.exports = function createCheckout(db) {
         const right = JSON.stringify(b.addOnIds);
         return left < right ? -1 : left > right ? 1 : 0;
       })
-      .map(({ id, quantity, addOnIds }) =>
+      .map(({ id, quantity, addOnIds, imageKey }) =>
         addOnIds.length
-          ? [id, quantity, addOnIds]
-          : [id, quantity]
+          ? [id, quantity, addOnIds, imageKey]
+          : [id, quantity, imageKey]
       );
     const normalizedCustomer = Object.fromEntries(
       ["name", "email", "phone", "address", "deliveryDate", "message"].map(
@@ -105,7 +106,10 @@ module.exports = function createCheckout(db) {
     }
 
     const verifiedItems = sortedItems.map(
-      ([id, quantity, addOnIds = []]) => {
+      ([id, quantity, addOnIdsOrImage = [], maybeImageKey = ""]) => {
+        const hasAddOns = Array.isArray(addOnIdsOrImage);
+        const addOnIds = hasAddOns ? addOnIdsOrImage : [];
+        const selectedImageKey = hasAddOns ? maybeImageKey : addOnIdsOrImage;
         const product = db.prepare(`
           SELECT *
           FROM products
@@ -176,7 +180,9 @@ module.exports = function createCheckout(db) {
           name: product.name,
           basePrice: basePriceCents / 100,
           price: unitPriceCents / 100,
-          imageKey: product.image_key,
+          imageKey: typeof selectedImageKey === "string" && selectedImageKey.trim()
+            ? selectedImageKey.trim()
+            : (product.image_key || ""),
           tag: product.tag,
           quantity,
           addOnIds,

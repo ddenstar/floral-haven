@@ -1908,11 +1908,24 @@ button {
 }
 
 .admin-order-item {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 8px 0;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 10px 0;
   font-size: 14px;
+}
+
+.admin-order-item-image {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 1px solid #e4ded5;
+  background: #eee9e4;
+}
+
+.admin-order-item-details {
+  min-width: 0;
 }
 
 @media (max-width: 700px) {
@@ -1932,6 +1945,19 @@ button {
 
   .orders-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-order-item {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .admin-order-item-image {
+    width: 56px;
+    height: 56px;
+  }
+
+  .admin-order-item > span:last-child {
+    grid-column: 2;
   }
 }
 

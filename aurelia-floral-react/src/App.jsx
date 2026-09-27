@@ -9,19 +9,9 @@ import AdminLogin from "./AdminLogin";
 import ProductDetails from "./ProductDetails";
 import CustomerLogin from "./CustomerLogin";
 import CustomerAccount from "./CustomerAccount";
+import { IMAGES } from "./imageCatalog";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
-
-
-const IMAGES = {
-  hero: 'https://images.unsplash.com/photo-1487530811176-3780de880c2d?auto=format&fit=crop&w=2000&q=88',
-  pinkVase: 'https://images.unsplash.com/photo-1519225254375-0217eaa536c8?auto=format&fit=crop&w=1000&q=86',
-  colorful: 'https://images.unsplash.com/photo-1579198314865-955573957799?auto=format&fit=crop&w=1000&q=86',
-  coral: 'https://images.unsplash.com/photo-1709099158463-cae636593236?auto=format&fit=crop&w=1000&q=86',
-  roseClose: 'https://images.unsplash.com/photo-1767763837374-56cc135d3672?auto=format&fit=crop&w=1000&q=86',
-  wild: 'https://images.unsplash.com/photo-1768874020230-2ce676400d3a?auto=format&fit=crop&w=1000&q=86',
-  spring: 'https://images.unsplash.com/photo-1775364733561-6aa02254709c?auto=format&fit=crop&w=1000&q=86',
-}
 
 const initialProducts = [
   { id: 1, name: 'Blushing Garden', price: 78, image: IMAGES.pinkVase, tag: 'Bestseller' },
@@ -475,7 +465,8 @@ function App() {
       items: cartItems.map((item) => ({
         id: item.id,
         quantity: item.quantity,
-        addOnIds: item.addOnIds || []
+        addOnIds: item.addOnIds || [],
+        imageKey: item.imageKey || item.image || ""
       })),
       customer: customer,
       rewardPoints

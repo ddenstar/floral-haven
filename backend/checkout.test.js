@@ -11,7 +11,7 @@ function fixture(t) {
     CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, price REAL, image_key TEXT, tag TEXT, stock INTEGER, active INTEGER);
     CREATE TABLE customers (id INTEGER PRIMARY KEY, points INTEGER);
     CREATE TABLE orders (id INTEGER PRIMARY KEY, items TEXT, subtotal REAL, customer TEXT, customer_id INTEGER, discount REAL, points_redeemed INTEGER, total REAL);
-    INSERT INTO products VALUES (1, 'Roses', 20, '', '', 3, 1), (2, 'Hidden', 10, '', '', 5, 0);
+    INSERT INTO products VALUES (1, 'Roses', 20, 'original-roses.jpg', '', 3, 1), (2, 'Tulips', 10, 'original-tulips.jpg', '', 5, 1), (3, 'Hidden', 10, '', '', 5, 0);
     INSERT INTO customers VALUES (1, 500);
   `);
   const body = () => ({
@@ -25,7 +25,7 @@ function fixture(t) {
 
 test('invalid, hidden, malformed and fractional items leave stock and orders unchanged', (t) => {
   const f = fixture(t);
-  for (const item of [null, { id: 999, quantity: 1 }, { id: 2, quantity: 1 },
+  for (const item of [null, { id: 999, quantity: 1 }, { id: 3, quantity: 1 },
     ...[0, -1, 1.5, '2', null].map(quantity => ({ id: 1, quantity }))]) {
     assert.throws(() => f.checkout({ ...f.body(), items: [item] }), { status: 400 });
   }
@@ -81,4 +81,29 @@ test('missing checkout key and invalid rewards cannot create orders', (t) => {
   }
   assert.throws(() => f.checkout({ ...f.body(), rewardPoints: 500 }), { status: 401 });
   assert.equal(f.count(), 0);
+});
+
+test('multiple ordered items persist their selected image references independently', (t) => {
+  const f = fixture(t);
+  const result = f.checkout({
+    ...f.body(),
+    items: [
+      { id: 1, quantity: 2, imageKey: 'selected-roses-variant.jpg' },
+      { id: 2, quantity: 1, imageKey: 'selected-tulips-variant.jpg' }
+    ]
+  });
+  const savedItems = JSON.parse(f.db.prepare('SELECT items FROM orders').get().items);
+  assert.deepEqual(savedItems.map((item) => ({ id: item.id, quantity: item.quantity, imageKey: item.imageKey })), [
+    { id: 1, quantity: 2, imageKey: 'selected-roses-variant.jpg' },
+    { id: 2, quantity: 1, imageKey: 'selected-tulips-variant.jpg' }
+  ]);
+  assert.equal(result.data.orderId, 1);
+});
+
+test('missing image data falls back to the verified product image and remains a snapshot after edits', (t) => {
+  const f = fixture(t);
+  f.checkout({ ...f.body(), items: [{ id: 1, quantity: 1 }] });
+  f.db.prepare('UPDATE products SET image_key = ? WHERE id = 1').run('edited-later.jpg');
+  const savedItem = JSON.parse(f.db.prepare('SELECT items FROM orders').get().items)[0];
+  assert.equal(savedItem.imageKey, 'original-roses.jpg');
 });
