@@ -123,6 +123,7 @@ function ProductDetails({
             </fieldset>
           )}
 
+          {/* Dashboard workflow verified */}
           <div className="product-quantity">
             <span>Quantity</span>
 
