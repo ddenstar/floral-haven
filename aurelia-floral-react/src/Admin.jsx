@@ -2,12 +2,15 @@ import React, { useEffect, useState } from "react";
 import { IMAGES } from "./imageCatalog";
 import { resolveProductImage } from "./ipadSupport";
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 const ORDER_IMAGE_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23eee9e4'/%3E%3Cpath d='M24 68l16-18 10 10 8-9 14 17H24z' fill='%23c9beb6'/%3E%3Ccircle cx='61' cy='34' r='7' fill='%23c9beb6'/%3E%3C/svg%3E";
 
 function Admin({ token, onLogout }) {
   const [activeTab, setActiveTab] = useState("orders");
 
   const [orders, setOrders] = useState([]);
+  const [setupRequests, setSetupRequests] = useState([]);
   const [products, setProducts] = useState([]);
   const [addOns, setAddOns] = useState([]);
   const [addOnsError, setAddOnsError] = useState("");
@@ -69,6 +72,16 @@ function Admin({ token, onLogout }) {
   // -------------------------
   // LOAD PRODUCTS
   // -------------------------
+
+  const loadSetupRequests = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/setup-requests`, { headers: { Authorization: `Bearer ${token}` } });
+      if (response.status === 401 || response.status === 403) return onLogout();
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Unable to load requests.");
+      setSetupRequests(Array.isArray(data) ? data : []);
+    } catch (error) { console.error("Error loading setup requests:", error); setSetupRequests([]); }
+  };
 
   const loadProducts = async () => {
     try {
@@ -198,6 +211,7 @@ function Admin({ token, onLogout }) {
   useEffect(() => {
     Promise.all([
       loadOrders(),
+      loadSetupRequests(),
       loadProducts(),
       loadAddOns()
     ]).finally(() => {
@@ -554,6 +568,7 @@ function Admin({ token, onLogout }) {
         >
           Products ({products.length})
         </button>
+        <button className={activeTab === "requests" ? "active" : ""} onClick={() => setActiveTab("requests")}>Requests ({setupRequests.length})</button>
       </div>
 
       {/* =========================
@@ -683,6 +698,8 @@ function Admin({ token, onLogout }) {
 
         </div>
       )}
+
+      {activeTab === "requests" && <div className="orders-grid">{setupRequests.map((request) => <article className="order-card" key={request.id}><img className="admin-request-image" src={request.setup_image} alt={request.setup_title} /><h2>{request.setup_title}</h2><p><strong>Type:</strong> {request.request_type}</p><p><strong>Customer:</strong> {request.customer_name}</p><p><strong>Contact:</strong> {request.contact}</p><p><strong>Event:</strong> {request.event_date} · {request.location}</p>{request.budget && <p><strong>Budget:</strong> {request.budget}</p>}{request.notes && <p><strong>Notes:</strong> {request.notes}</p>}</article>)}</div>}
 
       {/* =========================
           PRODUCTS

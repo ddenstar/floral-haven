@@ -869,6 +869,28 @@ button {
   background: var(--cream);
 }
 
+.setup-page { min-height: 100vh; padding: 50px clamp(20px, 5vw, 72px); background: var(--cream); }
+.setup-grid { max-width: 1160px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.setup-card { background: white; border: 1px solid var(--line); }
+.setup-card img { width: 100%; height: 280px; object-fit: cover; display: block; }
+.setup-card > div { padding: 24px; }
+.setup-card h3 { font-family: 'Italiana', serif; font-size: 28px; font-weight: 400; margin: 0 0 8px; }
+.setup-card p { color: var(--muted); line-height: 1.6; }
+.setup-request-form { max-width: 620px; margin: 35px auto 0; padding: 28px; background: white; border: 1px solid var(--line); display: grid; gap: 12px; }
+.setup-request-form label { font-size: 12px; font-weight: 600; }
+.setup-request-form input, .setup-request-form textarea { width: 100%; padding: 13px; border: 1px solid var(--line); font: inherit; }
+.setup-request-form textarea { min-height: 110px; resize: vertical; }
+.request-selected-setup { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; }
+.request-selected-setup img { width: 96px; height: 96px; object-fit: cover; display: block; }
+.request-selected-setup .request-selected { margin: 0; }
+.setup-request-form h3 { margin: 0; font-family: 'Italiana', serif; font-size: 30px; font-weight: 400; }
+.request-selected, .request-error, .request-success { line-height: 1.5; }
+.request-error { color: #a12622; }
+.request-success { max-width: 620px; margin: 35px auto; padding: 24px; background: white; }
+.testimonials-section { background: var(--blush); }
+.testimonial-card { max-width: 620px; margin: 0 auto; padding: 30px; background: white; text-align: center; color: var(--muted); }
+.admin-request-image { width: 100%; max-height: 220px; object-fit: cover; margin-bottom: 16px; }
+
 .feature-grid {
   max-width: 1160px;
   margin: 0 auto;
@@ -1583,9 +1605,12 @@ button {
     height: 38px;
   }
 
-  .feature-grid {
+  .feature-grid, .setup-grid {
     grid-template-columns: 1fr;
   }
+
+  .setup-page { padding: 30px 16px; }
+  .setup-card img { height: 240px; }
 
   .feature-card {
     min-height: 500px;

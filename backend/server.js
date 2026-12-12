@@ -10,6 +10,13 @@ const path = require("path");
 const multer = require("multer");
 const fs = require("fs");
 
+const APPROVED_SETUP_REQUESTS = {
+  "garden-aisle": { type: "decor", title: "Garden Aisle", imageKey: "spring" },
+  "rose-table": { type: "decor", title: "Rose Table", imageKey: "roseClose" },
+  "colorful-celebration": { type: "event", title: "Colorful Celebration", imageKey: "colorful" },
+  "pastel-reception": { type: "event", title: "Pastel Reception", imageKey: "coral" }
+};
+
 const app = express();
 const PORT = 5000;
 
@@ -286,6 +293,23 @@ db.prepare(`
 
 // Products are stored in the database (see table creation and seeding above)
 
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS setup_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_type TEXT NOT NULL,
+    setup_id TEXT NOT NULL,
+    setup_title TEXT NOT NULL,
+    setup_image TEXT NOT NULL,
+    customer_name TEXT NOT NULL,
+    contact TEXT NOT NULL,
+    event_date TEXT NOT NULL,
+    location TEXT NOT NULL,
+    budget TEXT DEFAULT '',
+    notes TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`).run();
+
 // -----------------------
 // ROUTES
 // -----------------------
@@ -391,6 +415,29 @@ function optionalCustomer(req, res, next) {
 
 app.get("/", (req, res) => {
   res.send("Floral Haven backend is running!");
+});
+
+app.post("/api/setup-requests", (req, res) => {
+  const { requestType, setupId, customerName, contact, eventDate, location, budget = "", notes = "" } = req.body || {};
+  const approvedSetup = APPROVED_SETUP_REQUESTS[setupId];
+  const normalizedEventDate = typeof eventDate === "string" ? eventDate.trim() : "";
+  const eventDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const parsedEventDate = normalizedEventDate ? new Date(`${normalizedEventDate}T00:00:00Z`) : null;
+  const validEventDate = parsedEventDate && !Number.isNaN(parsedEventDate.getTime()) && parsedEventDate.toISOString().slice(0, 10) === normalizedEventDate;
+  if (!approvedSetup || requestType !== approvedSetup.type || !customerName?.trim() || !contact?.trim() || !eventDatePattern.test(normalizedEventDate) || !validEventDate || !location?.trim()) {
+    return res.status(400).json({ message: "Request type, an approved setup, name, contact, a valid event date (YYYY-MM-DD), and location are required." });
+  }
+  const setupImage = String(req.body.setupImage || "");
+  if (!setupImage || !setupImage.includes(approvedSetup.imageKey)) {
+    return res.status(400).json({ message: "The selected setup image is invalid." });
+  }
+  const result = db.prepare(`INSERT INTO setup_requests (request_type, setup_id, setup_title, setup_image, customer_name, contact, event_date, location, budget, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(approvedSetup.type, String(setupId), approvedSetup.title, setupImage, customerName.trim(), contact.trim(), normalizedEventDate, location.trim(), String(budget || "").trim(), String(notes || "").trim());
+  const request = db.prepare("SELECT * FROM setup_requests WHERE id = ?").get(result.lastInsertRowid);
+  res.status(201).json({ message: "Setup request saved.", request });
+});
+
+app.get("/api/admin/setup-requests", requireAdmin, (req, res) => {
+  res.json(db.prepare("SELECT * FROM setup_requests ORDER BY id DESC").all());
 });
 
 app.get("/api/products", (req, res) => {

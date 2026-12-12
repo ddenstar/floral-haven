@@ -10,6 +10,8 @@ import ProductDetails from "./ProductDetails";
 import CustomerLogin from "./CustomerLogin";
 import CustomerAccount from "./CustomerAccount";
 import { IMAGES } from "./imageCatalog";
+import { decorSetups, eventSetups } from "./setupCatalog";
+import SetupRequestForm from "./SetupRequestForm";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -163,6 +165,11 @@ function App() {
   }, [customerToken]);
 
   const isAdminPage = currentHash === "#admin";
+  const setupPageMatch = currentHash.match(/^#(decor|events-rentals)(?:\/request\/([^/]+))?$/);
+  const requestSetupId = setupPageMatch?.[2] || "";
+  const requestSetup = requestSetupId
+    ? [...decorSetups, ...eventSetups].find((setup) => setup.id === requestSetupId) || null
+    : null;
 
   const productMatch = currentHash.match(/^#product\/(\d+)$/);
 
@@ -371,6 +378,17 @@ function App() {
 
   if (selectedProductId && !selectedProduct) {
     return null;
+  }
+
+  if (setupPageMatch) {
+    const setups = setupPageMatch[1] === "decor" ? decorSetups : eventSetups;
+    return (
+      <SetupGallery
+        title={setupPageMatch[1] === "decor" ? "Decor / Environments" : "Events & Rentals"}
+        setups={setups}
+        selectedSetup={requestSetup}
+      />
+    );
   }
 
   if (selectedProductId) {
@@ -1120,16 +1138,18 @@ function App() {
           <div className="feature-grid">
             <FeatureCard
               image={IMAGES.coral}
-              eyebrow="Soft & romantic"
-              title="Pastel Poetry"
-              copy="A delicate arrangement built around blush, peach and cream."
+              eyebrow="Spaces with feeling"
+              title="Decor / Environments"
+              copy="Browse floral environments for weddings, celebrations and gatherings."
+              href="#decor"
             />
 
             <FeatureCard
               image={IMAGES.spring}
               eyebrow="Bright & expressive"
-              title="Color Story"
-              copy="A joyful, unexpected mix chosen entirely by the designer."
+              title="Events & Rentals"
+              copy="Browse floral setups for celebrations, receptions and gatherings."
+              href="#events-rentals"
             />
           </div>
         </section>
@@ -1169,6 +1189,11 @@ function App() {
               Plan your flowers <ArrowRight size={17} />
             </a>
           </div>
+        </section>
+
+        <section className="testimonials-section section" id="testimonials">
+          <SectionHeading kicker="Testimonials" title="Testimonials" copy="Placeholder reviews will be added when verified customer reviews are supplied." />
+          <div className="testimonial-card"><p>Verified customer reviews coming soon.</p></div>
         </section>
 
         <section className="newsletter" id="about">
@@ -1253,7 +1278,27 @@ function SectionHeading({ kicker, title, copy }) {
   )
 }
 
-function FeatureCard({ image, eyebrow, title, copy }) {
+function SetupGallery({ title, setups, selectedSetup }) {
+  const selected = selectedSetup || null;
+  return (
+    <div className="site-shell">
+      <div className="announcement">Complimentary local delivery on orders over $95</div>
+      <header className="header">
+        <a href="#top" className="brand-logo-link" aria-label="Floral Haven home"><img src={floralHavenLogo} alt="Floral Haven" className="brand-logo-image" /></a>
+        <nav className="desktop-nav" aria-label="Main navigation"><a href="#shop">Shop Flowers</a><a href="#events-rentals">Events &amp; Rentals</a><a href="#contact">Contact Us</a></nav>
+      </header>
+      <main id="top" className="setup-page">
+        <a className="text-link" href="#top">← Back to Floral Haven</a>
+        <SectionHeading kicker="Floral Haven" title={title} copy="Placeholder examples are shown until real setup photos are supplied." />
+        <div className="setup-grid">{setups.map((setup) => <article className="setup-card" key={setup.id}><img src={setup.image} alt={setup.title} /><div><h3>{setup.title}</h3><p>{setup.details}</p><a className="button button-dark" href={`#${setup.type === "decor" ? "decor" : "events-rentals"}/request/${setup.id}`}>Request this setup</a></div></article>)}</div>
+        {selected && <SetupRequestForm setup={selected} />}
+      </main>
+      <footer className="footer" id="contact"><div className="footer-brand"><img src={floralHavenLogo} alt="Floral Haven" className="footer-logo-image" /><p>Modern florals, arranged with feeling.</p></div><p className="copyright">© 2026 Floral Haven. All rights reserved.</p></footer>
+    </div>
+  );
+}
+
+function FeatureCard({ image, eyebrow, title, copy, href = "#shop" }) {
   return (
     <article className="feature-card">
       <img src={image} alt={title} />
@@ -1264,7 +1309,7 @@ function FeatureCard({ image, eyebrow, title, copy }) {
         <h3>{title}</h3>
         <p>{copy}</p>
 
-        <a href="#shop">
+        <a href={href}>
           Explore arrangement <ArrowRight size={16} />
         </a>
       </div>
