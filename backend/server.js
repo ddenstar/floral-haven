@@ -9,7 +9,13 @@ const Database = require("better-sqlite3");
 const path = require("path");
 const multer = require("multer");
 const fs = require("fs");
-const { loadConfig, validateEnv, envWarnings } = require("./config");
+const crypto = require("crypto");
+const { isAllowedOrigin, loadConfig, validateEnv, envWarnings } = require("./config");
+const { createLimiter } = require("./rateLimit");
+const {
+  LIMITS, cleanText, isEmail, isPhone, parseDate, isUpcomingDate,
+  isPrice, isStock, toActiveFlag, isSafeImageKey
+} = require("./validation");
 
 const config = loadConfig();
 
@@ -38,8 +44,27 @@ const app = express();
 const PORT = config.port;
 
 // Middleware
-app.use(cors());
-app.use(express.json());
+if (config.trustProxy) app.set("trust proxy", config.trustProxy);
+
+app.use((req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer"
+  });
+  next();
+});
+
+app.use(cors({
+  origin: (origin, callback) => callback(null, isAllowedOrigin(origin, config.corsOrigins))
+}));
+app.use(express.json({ limit: "100kb" }));
+
+const tooMany = "Too many attempts. Please wait a few minutes and try again.";
+const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10, message: tooMany });
+const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 10, message: tooMany });
+const setupRequestLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 10, message: tooMany });
+const orderLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 30, message: tooMany });
 
 // -----------------------
 // PRODUCT IMAGE UPLOADS
@@ -53,27 +78,25 @@ if (!fs.existsSync(uploadsDirectory)) {
 
 app.use(
   "/uploads",
-  express.static(uploadsDirectory)
+  express.static(uploadsDirectory, {
+    setHeaders: (res) => {
+      res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.set("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+  })
 );
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDirectory);
-  },
-
-  filename: (req, file, cb) => {
-    const uniqueName =
-      Date.now() +
-      "-" +
-      Math.round(Math.random() * 1e9) +
-      path.extname(file.originalname);
-
-    cb(null, uniqueName);
-  }
-});
+// Identify an image by its first bytes; the browser-supplied type and file
+// name are not trusted.
+function detectImageType(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "webp";
+  return null;
+}
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
 
   limits: {
     fileSize: 5 * 1024 * 1024
@@ -92,7 +115,8 @@ const upload = multer({
       cb(
         new Error(
           "Only JPG, PNG, and WEBP images are allowed."
-        )
+        ),
+        false
       );
     }
   }
@@ -430,21 +454,31 @@ app.get("/", (req, res) => {
   res.send("Floral Haven backend is running!");
 });
 
-app.post("/api/setup-requests", (req, res) => {
-  const { requestType, setupId, customerName, contact, eventDate, location, budget = "", notes = "" } = req.body || {};
-  const approvedSetup = APPROVED_SETUP_REQUESTS[setupId];
-  const normalizedEventDate = typeof eventDate === "string" ? eventDate.trim() : "";
-  const eventDatePattern = /^\d{4}-\d{2}-\d{2}$/;
-  const parsedEventDate = normalizedEventDate ? new Date(`${normalizedEventDate}T00:00:00Z`) : null;
-  const validEventDate = parsedEventDate && !Number.isNaN(parsedEventDate.getTime()) && parsedEventDate.toISOString().slice(0, 10) === normalizedEventDate;
-  if (!approvedSetup || requestType !== approvedSetup.type || !customerName?.trim() || !contact?.trim() || !eventDatePattern.test(normalizedEventDate) || !validEventDate || !location?.trim()) {
+app.post("/api/setup-requests", setupRequestLimiter.middleware, (req, res) => {
+  const body = req.body || {};
+  const approvedSetup = Object.hasOwn(APPROVED_SETUP_REQUESTS, body.setupId)
+    ? APPROVED_SETUP_REQUESTS[body.setupId]
+    : null;
+  const customerName = cleanText(body.customerName, LIMITS.name);
+  const contact = cleanText(body.contact, LIMITS.contact);
+  const location = cleanText(body.location, LIMITS.location);
+  const eventDate = parseDate(body.eventDate);
+
+  if (!approvedSetup || body.requestType !== approvedSetup.type || !customerName || !contact || !eventDate || !location) {
     return res.status(400).json({ message: "Request type, an approved setup, name, contact, a valid event date (YYYY-MM-DD), and location are required." });
   }
-  const setupImage = String(req.body.setupImage || "");
-  if (!setupImage || !setupImage.includes(approvedSetup.imageKey)) {
-    return res.status(400).json({ message: "The selected setup image is invalid." });
+  if (!isUpcomingDate(eventDate)) {
+    return res.status(400).json({ message: "Please choose an event date from today onward." });
   }
-  const result = db.prepare(`INSERT INTO setup_requests (request_type, setup_id, setup_title, setup_image, customer_name, contact, event_date, location, budget, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(approvedSetup.type, String(setupId), approvedSetup.title, setupImage, customerName.trim(), contact.trim(), normalizedEventDate, location.trim(), String(budget || "").trim(), String(notes || "").trim());
+
+  const budget = cleanText(body.budget, LIMITS.budget, { required: false });
+  const notes = cleanText(body.notes, LIMITS.notes, { required: false });
+  if (budget === null || notes === null) {
+    return res.status(400).json({ message: `Budget must be under ${LIMITS.budget} characters and notes under ${LIMITS.notes}.` });
+  }
+
+  // The image comes from the approved setup, never from the request.
+  const result = db.prepare(`INSERT INTO setup_requests (request_type, setup_id, setup_title, setup_image, customer_name, contact, event_date, location, budget, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(approvedSetup.type, String(body.setupId), approvedSetup.title, approvedSetup.imageKey, customerName, contact, eventDate, location, budget, notes);
   const request = db.prepare("SELECT * FROM setup_requests WHERE id = ?").get(result.lastInsertRowid);
   res.status(201).json({ message: "Setup request saved.", request });
 });
@@ -479,7 +513,7 @@ app.get("/api/products", (req, res) => {
 
 // Save stock, rewards, order and retry receipt atomically.
 const checkout = require("./checkout")(db);
-app.post("/api/orders", optionalCustomer, (req, res) => {
+app.post("/api/orders", orderLimiter.middleware, optionalCustomer, (req, res) => {
   try {
     const result = checkout(req.body, req.customer ? req.customer.id : null);
     res.status(result.replayed ? 200 : 201).json(result.data);
@@ -555,25 +589,27 @@ app.patch("/api/orders/:id/status", requireAdmin, (req, res) => {
 // ----------------------------------
 
 // Admin login
-app.post("/api/admin/login", async (req, res) => {
-  const { username, password } = req.body;
+app.post("/api/admin/login", loginLimiter.failuresOnly, async (req, res) => {
+  const { username, password } = req.body || {};
 
   if (
-    !username ||
+    typeof username !== "string" ||
+    typeof password !== "string" ||
     !password ||
-    username !== process.env.ADMIN_USERNAME
+    password.length > LIMITS.password
   ) {
     return res.status(401).json({
       message: "Incorrect username or password."
     });
   }
 
+  // Always run bcrypt so a wrong username takes as long as a wrong password.
   const passwordMatches = await bcrypt.compare(
     password,
     process.env.ADMIN_PASSWORD_HASH
   );
 
-  if (!passwordMatches) {
+  if (!passwordMatches || username !== process.env.ADMIN_USERNAME) {
     return res.status(401).json({
       message: "Incorrect username or password."
     });
@@ -596,6 +632,50 @@ app.post("/api/admin/login", async (req, res) => {
   });
 });
 
+// Validate admin product fields. Missing fields fall back to `current`
+// (defaults for a new product, stored values for an edit). An image key that
+// is unchanged is always accepted, so older stored URLs keep working.
+function validateProductFields(body, current) {
+  const pick = (key) => (body[key] === undefined ? current[key] : body[key]);
+
+  const name = cleanText(pick("name"), LIMITS.productName);
+  if (!name) return { error: `Product name is required (up to ${LIMITS.productName} characters).` };
+
+  const price = pick("price");
+  if (!isPrice(price)) return { error: "Price must be a number greater than 0 with at most two decimals." };
+
+  const stock = pick("stock");
+  if (!isStock(stock)) return { error: "Stock must be a whole number from 0 to 100000." };
+
+  const active = toActiveFlag(pick("active"));
+  if (active === null) return { error: "Active must be 1 (visible) or 0 (hidden)." };
+
+  const tag = cleanText(pick("tag") ?? "", LIMITS.tag, { required: false });
+  const category = cleanText(pick("category") ?? "", LIMITS.category, { required: false });
+  const description = cleanText(pick("description") ?? "", LIMITS.description, { required: false });
+  if (tag === null || category === null || description === null) {
+    return { error: `Tag and category must be under ${LIMITS.tag} characters; description under ${LIMITS.description}.` };
+  }
+
+  const imageKey = pick("imageKey") ?? "";
+  if (imageKey !== "" && imageKey !== current.imageKey && !isSafeImageKey(imageKey)) {
+    return { error: "Image must be an uploaded image or a catalog image name." };
+  }
+
+  return {
+    values: {
+      name,
+      price,
+      imageKey,
+      tag,
+      category: category || "Flowers",
+      description,
+      stock,
+      active
+    }
+  };
+}
+
 // View ALL products, including hidden/sold-out products
 app.get("/api/admin/products", requireAdmin, (req, res) => {
   const products = db
@@ -611,21 +691,23 @@ app.get("/api/admin/products", requireAdmin, (req, res) => {
 
 // Add a new product
 app.post("/api/admin/products", requireAdmin, (req, res) => {
-  const {
-    name,
-    price,
-    imageKey,
-    tag = "",
-    category = "Flowers",
-    description = "",
-    stock = 0
-  } = req.body;
+  const body = req.body || {};
+  const product = validateProductFields(body, {
+    name: undefined,
+    price: undefined,
+    imageKey: "",
+    tag: "",
+    category: "Flowers",
+    description: "",
+    stock: 0,
+    active: 1
+  });
 
-  if (!name || typeof price !== "number") {
-    return res.status(400).json({
-      message: "Product name and price are required."
-    });
+  if (product.error) {
+    return res.status(400).json({ message: product.error });
   }
+
+  const { name, price, imageKey, tag, category, description, stock } = product.values;
 
   const result = db
     .prepare(`
@@ -672,16 +754,22 @@ app.patch("/api/admin/products/:id", requireAdmin, (req, res) => {
     });
   }
 
-  const {
-    name = existingProduct.name,
-    price = existingProduct.price,
-    imageKey = existingProduct.image_key,
-    tag = existingProduct.tag,
-    category = existingProduct.category,
-    description = existingProduct.description,
-    stock = existingProduct.stock,
-    active = existingProduct.active
-  } = req.body;
+  const product = validateProductFields(req.body || {}, {
+    name: existingProduct.name,
+    price: existingProduct.price,
+    imageKey: existingProduct.image_key,
+    tag: existingProduct.tag,
+    category: existingProduct.category,
+    description: existingProduct.description,
+    stock: existingProduct.stock,
+    active: existingProduct.active
+  });
+
+  if (product.error) {
+    return res.status(400).json({ message: product.error });
+  }
+
+  const { name, price, imageKey, tag, category, description, stock, active } = product.values;
 
   db.prepare(`
     UPDATE products
@@ -767,9 +855,19 @@ app.post(
       });
     }
 
+    const extension = detectImageType(req.file.buffer);
+    if (!extension) {
+      return res.status(400).json({
+        message: "Only JPG, PNG, and WEBP images are allowed."
+      });
+    }
+
+    const filename = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}.${extension}`;
+    fs.writeFileSync(path.join(uploadsDirectory, filename), req.file.buffer, { flag: "wx" });
+
     // Stored relative to the backend so it works on any host; the frontend
     // resolves it against the API origin (see aurelia-floral-react/src/api.js).
-    const imageUrl = `/uploads/${req.file.filename}`;
+    const imageUrl = `/uploads/${filename}`;
 
     res.status(201).json({
       message: "Image uploaded successfully.",
@@ -779,13 +877,10 @@ app.post(
 );
 
 // Customer registration
-app.post("/api/customers/register", async (req, res) => {
-  const {
-    name,
-    email,
-    password,
-    phone = ""
-  } = req.body;
+app.post("/api/customers/register", registerLimiter.middleware, async (req, res) => {
+  const body = req.body || {};
+  const name = cleanText(body.name, LIMITS.name);
+  const { email, password } = body;
 
   if (!name || !email || !password) {
     return res.status(400).json({
@@ -793,9 +888,22 @@ app.post("/api/customers/register", async (req, res) => {
     });
   }
 
-  if (password.length < 8) {
+  if (!isEmail(email)) {
+    return res.status(400).json({
+      message: "Please enter a valid email address."
+    });
+  }
+
+  if (typeof password !== "string" || password.length < 8 || password.length > LIMITS.password) {
     return res.status(400).json({
       message: "Password must be at least 8 characters."
+    });
+  }
+
+  const phone = body.phone === undefined || body.phone === "" ? "" : body.phone;
+  if (phone && !isPhone(phone)) {
+    return res.status(400).json({
+      message: "Please enter a valid phone number."
     });
   }
 
@@ -824,7 +932,7 @@ app.post("/api/customers/register", async (req, res) => {
       VALUES (?, ?, ?, ?)
     `)
     .run(
-      name.trim(),
+      name,
       normalizedEmail,
       passwordHash,
       phone.trim()
@@ -847,7 +955,7 @@ app.post("/api/customers/register", async (req, res) => {
     token,
     customer: {
       id: Number(result.lastInsertRowid),
-      name: name.trim(),
+      name,
       email: normalizedEmail,
       points: 0
     }
@@ -908,12 +1016,22 @@ app.get(
 );
 
 // Customer login
-app.post("/api/customers/login", async (req, res) => {
-  const { email, password } = req.body;
+// Compared against when the email is unknown, so response time does not
+// reveal which emails have accounts.
+const UNKNOWN_ACCOUNT_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 12);
+
+app.post("/api/customers/login", loginLimiter.failuresOnly, async (req, res) => {
+  const { email, password } = req.body || {};
 
   if (!email || !password) {
     return res.status(400).json({
       message: "Email and password are required."
+    });
+  }
+
+  if (typeof email !== "string" || typeof password !== "string" || password.length > LIMITS.password) {
+    return res.status(401).json({
+      message: "Incorrect email or password."
     });
   }
 
@@ -929,18 +1047,12 @@ app.post("/api/customers/login", async (req, res) => {
     `)
     .get(normalizedEmail);
 
-  if (!customer) {
-    return res.status(401).json({
-      message: "Incorrect email or password."
-    });
-  }
-
   const passwordMatches = await bcrypt.compare(
     password,
-    customer.password_hash
+    customer ? customer.password_hash : UNKNOWN_ACCOUNT_HASH
   );
 
-  if (!passwordMatches) {
+  if (!customer || !passwordMatches) {
     return res.status(401).json({
       message: "Incorrect email or password."
     });
@@ -1064,6 +1176,31 @@ app.patch("/api/admin/add-ons/:id", requireAdmin, (req, res) => {
       active
     }
   });
+});
+
+// Errors from middleware (bad JSON, upload problems) and unexpected failures
+// come back as JSON instead of Express's default HTML page.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Request body is not valid JSON." });
+  }
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request is too large." });
+  }
+  if (err instanceof multer.MulterError) {
+    const message = err.code === "LIMIT_FILE_SIZE"
+      ? "Images must be 5 MB or smaller."
+      : "Upload a single image in the \"image\" field.";
+    return res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ message });
+  }
+  if (err.message === "Only JPG, PNG, and WEBP images are allowed.") {
+    return res.status(400).json({ message: err.message });
+  }
+
+  console.error(err);
+  res.status(500).json({ message: "Something went wrong. Please try again." });
 });
 
 if (require.main === module) {

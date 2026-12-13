@@ -709,7 +709,7 @@ function Admin({ token, onLogout }) {
         </div>
       )}
 
-      {activeTab === "requests" && <div className="orders-grid">{setupRequests.map((request) => <article className="order-card" key={request.id}><img className="admin-request-image" src={request.setup_image} alt={request.setup_title} /><h2>{request.setup_title}</h2><p><strong>Type:</strong> {request.request_type}</p><p><strong>Customer:</strong> {request.customer_name}</p><p><strong>Contact:</strong> {request.contact}</p><p><strong>Event:</strong> {request.event_date} · {request.location}</p>{request.budget && <p><strong>Budget:</strong> {request.budget}</p>}{request.notes && <p><strong>Notes:</strong> {request.notes}</p>}</article>)}</div>}
+      {activeTab === "requests" && <div className="orders-grid">{setupRequests.map((request) => <article className="order-card" key={request.id}><img className="admin-request-image" src={resolveProductImage(request.setup_image, IMAGES)} alt={request.setup_title} /><h2>{request.setup_title}</h2><p><strong>Type:</strong> {request.request_type}</p><p><strong>Customer:</strong> {request.customer_name}</p><p><strong>Contact:</strong> {request.contact}</p><p><strong>Event:</strong> {request.event_date} · {request.location}</p>{request.budget && <p><strong>Budget:</strong> {request.budget}</p>}{request.notes && <p><strong>Notes:</strong> {request.notes}</p>}</article>)}</div>}
 
       {/* =========================
           PRODUCTS

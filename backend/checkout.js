@@ -1,4 +1,5 @@
 const { createHash } = require("node:crypto");
+const { LIMITS, isEmail, isPhone, parseDate, isUpcomingDate, isSafeImageKey } = require("./validation");
 
 const REWARDS = { 500: 5, 1000: 15 };
 function fail(status, message) {
@@ -22,6 +23,16 @@ module.exports = function createCheckout(db) {
     if (!customer || ["name", "email", "phone", "address", "deliveryDate"].some(
       (key) => typeof customer[key] !== "string" || !customer[key].trim()
     )) fail(400, "Please complete all customer information.");
+    if (customer.name.trim().length > LIMITS.name) fail(400, `Name must be ${LIMITS.name} characters or fewer.`);
+    if (!isEmail(customer.email)) fail(400, "Please enter a valid email address.");
+    if (!isPhone(customer.phone)) fail(400, "Please enter a valid phone number.");
+    if (customer.address.trim().length > LIMITS.address) fail(400, `Address must be ${LIMITS.address} characters or fewer.`);
+    if (customer.message !== undefined && (typeof customer.message !== "string" || customer.message.trim().length > LIMITS.message)) {
+      fail(400, `Card message must be ${LIMITS.message} characters or fewer.`);
+    }
+    const deliveryDate = parseDate(customer.deliveryDate);
+    if (!deliveryDate) fail(400, "Please choose a valid delivery date.");
+    if (!isUpcomingDate(deliveryDate, { maxDaysAhead: 365 })) fail(400, "Please choose a delivery date from today onward, within the next year.");
     if (!Number.isSafeInteger(rewardPoints) || (rewardPoints !== 0 && !REWARDS[rewardPoints])) {
       fail(400, "Invalid reward selected.");
     }
@@ -180,7 +191,9 @@ module.exports = function createCheckout(db) {
           name: product.name,
           basePrice: basePriceCents / 100,
           price: unitPriceCents / 100,
-          imageKey: typeof selectedImageKey === "string" && selectedImageKey.trim()
+          // A selected variant image is kept only if it is a catalog name or one
+          // of our uploads; anything else (external URLs etc.) uses the product's.
+          imageKey: typeof selectedImageKey === "string" && isSafeImageKey(selectedImageKey.trim())
             ? selectedImageKey.trim()
             : (product.image_key || ""),
           tag: product.tag,

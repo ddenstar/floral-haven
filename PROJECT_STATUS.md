@@ -114,8 +114,8 @@ Toolchain: Node v24.24.0 via nvm (`~/.nvm`). Node 20 can't be used: `better-sqli
 ### After Phase 1 (2026-12-12)
 | Check | Result |
 |---|---|
-| Backend tests | **36/36 pass** (checkout 8, config 7, server 21) |
-| Frontend unit tests | **8/8 pass** (`npm test`, Node test runner) |
+| Backend tests | **57/57 pass** (checkout 8, config 7, validation 7, server 35) |
+| Frontend unit tests | **9/9 pass** (`npm test`, Node test runner) |
 | Frontend build | Passes (Vite 6.4.6) |
 | `npm audit` | 0 vulnerabilities in backend and frontend |
 
@@ -145,14 +145,18 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done and tested
 - [x] Login/account redirects moved into an effect; product page shows a loading state, then "Product not found" for bad ids (was a blank page). Product fetch now checks `response.ok`.
 - [x] Post-checkout stock decrement sums every cart line for a product.
 - Tests: backend 36/36 (added upload-path test); frontend unit tests 8/8 (`npm test`); build passes; browser run on temp data (production build via `vite preview` + Windows Chrome) confirmed images, redirects, not-found page, totals in account and admin, all API traffic via proxy, 0 console errors.
-- Not browser-tested: placing an order through the UI and the stock decrement (covered by unit/API tests only); access from a real iPad.
+- Not browser-tested in Phase 2: placing an order through the UI and the stock decrement (later confirmed in the Phase 3 browser run); access from a real iPad (still untested).
 
-### Phase 3 — Security and validation
-- [ ] Upload: extension from verified MIME type; reject non-images by content signature
-- [ ] Setup requests: derive image server-side; length limits
-- [ ] Admin product validation (price, stock, active, category)
-- [ ] Customer register/checkout validation (email, phone, future delivery date, lengths)
-- [ ] Login rate limiting; CORS restricted to configured origins
+### Phase 3 — Security and validation (done 2026-12-12)
+- [x] Uploads: type detected from file content (JPG/PNG/WEBP signatures); browser type and file name ignored; random file names with the detected extension. `/uploads` served with `nosniff` and a sandboxing CSP. Upload errors return JSON (400/413) instead of an HTML 500.
+- [x] Setup requests: server stores the approved setup's image key (`spring`, ...) and ignores the client's; admin resolves it. Older rows with full URLs still display. Length limits, event date today or later, `__proto__`-style ids rejected.
+- [x] Admin products: name required (≤120), price > 0 with ≤2 decimals, stock whole number 0–100000, active 0/1/boolean, length limits, image must be a catalog name or `/uploads/<file>`. An unchanged stored image (including old `localhost` URLs) is always accepted on edit. Category is free text (existing data uses `Flowers`).
+- [x] Customers: register checks email format, password type/length (8–200), optional phone; checkout checks email, phone (≥7 digits), address/message length, real delivery date from today to one year ahead. Order snapshots keep only safe image keys. Date fields in checkout and setup form start at today.
+- [x] Rate limits (in-memory, per address): 10 failed logins / 15 min (admin and customer share it; successes don't count), 10 registrations / hour, 10 setup requests / hour, 30 orders / 10 min. `TRUST_PROXY` setting for hosting behind a proxy.
+- [x] CORS: `CORS_ORIGINS` list; when empty only localhost/127.0.0.1 origins get CORS headers. Security headers on all responses; JSON body limit 100 KB; bad JSON returns a JSON 400.
+- [x] Logins: missing/odd bodies return 401/400 instead of crashing; bcrypt always runs so response time does not reveal valid usernames or customer emails.
+- Tests: backend 57/57 (checkout 8, config 7, validation 7, server 35); frontend 9/9; build passes. Mutation check: disabling the upload content check, CORS restriction or price validation each makes tests fail. Browser run (production build, temp data): checkout through the UI refused phone `123` with the server message, then placed the order; stock 10 → 8 for two of the same bouquet; admin setup-request image loads from the server-side key; 0 console errors.
+- Limits to know: rate limits reset when the server restarts and are per process; behind a hosting proxy `TRUST_PROXY=1` is required or all visitors share one limit.
 
 ### Phase 4 — Missing features (need client input)
 - [ ] Delivery fee and tax rules (free over $95?)

@@ -4,7 +4,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test checkout.test.js config.test.js server.test.js"
+    "test": "node --test checkout.test.js config.test.js validation.test.js server.test.js"
   },
   "keywords": [],
   "author": "",

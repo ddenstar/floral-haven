@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { todayLocal } from "./dates";
 import { apiUrl } from "./api";
 
 export default function SetupRequestForm({ setup, onComplete }) {
@@ -19,7 +20,7 @@ export default function SetupRequestForm({ setup, onComplete }) {
     try {
       const response = await fetch(apiUrl("/api/setup-requests"), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestType: setup.type, setupId: setup.id, setupTitle: setup.title, setupImage: setup.image, customerName: form.name, contact: form.contact, eventDate: form.date, location: form.location, budget: form.budget, notes: form.notes })
+        body: JSON.stringify({ requestType: setup.type, setupId: setup.id, customerName: form.name, contact: form.contact, eventDate: form.date, location: form.location, budget: form.budget, notes: form.notes })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to save your request.");
@@ -41,7 +42,7 @@ export default function SetupRequestForm({ setup, onComplete }) {
     <label htmlFor="setup-request-contact">Email or phone</label>
     <input id="setup-request-contact" name="contact" placeholder="Email or phone" value={form.contact} onChange={update} required />
     <label htmlFor="setup-request-date">Event date</label>
-    <input id="setup-request-date" name="date" type="date" value={form.date} onChange={update} required />
+    <input id="setup-request-date" name="date" type="date" min={todayLocal()} value={form.date} onChange={update} required />
     <label htmlFor="setup-request-location">Event location</label>
     <input id="setup-request-location" name="location" placeholder="Event location" value={form.location} onChange={update} required />
     <label htmlFor="setup-request-budget">Optional budget</label>
