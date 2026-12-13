@@ -2648,3 +2648,109 @@ button {
   background: transparent;
   border: none;
 }
+
+/* Keep linked sections clear of the sticky header. */
+main section[id] { scroll-margin-top: 90px; }
+
+/* -------------------------------------------------------------
+   Placeholders: content the shop owner still needs to supply.
+   ------------------------------------------------------------- */
+.placeholder-note {
+  position: relative;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 22px 24px 18px;
+  border: 1.5px dashed var(--rose);
+  background: #fbf3f4;
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+.placeholder-note p { margin: 0; color: var(--muted); }
+
+.placeholder-badge {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 2px 8px;
+  background: var(--rose);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.placeholder-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  max-width: none;
+}
+
+.placeholder-inline .placeholder-badge { margin: 0; }
+
+.placeholder-wide { margin-bottom: 28px; }
+
+.placeholder-stack { display: grid; gap: 24px; justify-items: center; }
+
+.gallery-placeholder-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery-placeholder-tile {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  aspect-ratio: 4 / 3;
+  border: 1.5px dashed var(--line);
+  background: white;
+  color: var(--muted);
+  text-align: center;
+  font-size: 14px;
+}
+
+.gallery-placeholder-tile small { font-size: 12px; }
+
+.faq-list { max-width: 760px; margin: 0 auto; display: grid; gap: 10px; }
+
+.faq-item { border: 1px solid var(--line); background: white; padding: 16px 20px; }
+
+.faq-item summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+
+.faq-item[open] summary { margin-bottom: 12px; }
+
+.faq-item > p { margin: 0; color: var(--muted); line-height: 1.6; }
+
+.contact-placeholder-list {
+  max-width: 760px;
+  margin: 0 auto 28px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+}
+
+.contact-placeholder-list dt { font-weight: 700; margin-bottom: 6px; color: var(--ink); }
+
+.contact-placeholder-list dd { margin: 0; }
+
+.contact-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+
+.newsletter-signup { display: grid; gap: 10px; }
+
+.newsletter-form input:disabled,
+.newsletter-form button:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.social-placeholder { display: inline-flex; opacity: 0.5; cursor: default; }
+
+@media (max-width: 720px) {
+  .gallery-placeholder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contact-placeholder-list { grid-template-columns: 1fr; }
+}
