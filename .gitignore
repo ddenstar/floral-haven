@@ -1,10 +1,37 @@
 node_modules/
 **/node_modules/
 
+# Build output
+dist/
+**/dist/
+
+# SQLite databases, journals and backups
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
 backend/orders.db
+*.bak
+*.backup
+backups/
+**/backups/
 
+# Uploaded customer/product files
+backend/uploads/
+uploads/
+
+# Environment files and credentials (keep the documented example)
 .env
+.env.*
 **/.env
+**/.env.*
+!.env.example
+!**/.env.example
 
+# Logs and OS files
+*.log
+npm-debug.log*
 .DS_Store
+Thumbs.db
