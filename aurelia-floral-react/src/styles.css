@@ -1921,6 +1921,12 @@ button {
   font-size: 14px;
 }
 
+.order-card p.order-reward-summary {
+  margin: -8px 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .order-products {
   margin-top: 24px;
   padding-top: 18px;

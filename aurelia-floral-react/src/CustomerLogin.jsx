@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiUrl } from "./api";
 
 function CustomerLogin({ onLogin }) {
   const [mode, setMode] = useState("login");
@@ -29,8 +30,8 @@ function CustomerLogin({ onLogin }) {
 
     const endpoint =
       mode === "login"
-        ? "/floral-haven/api/customers/login"
-        : "/floral-haven/api/customers/register";
+        ? apiUrl("/api/customers/login")
+        : apiUrl("/api/customers/register");
 
     try {
       const response = await fetch(endpoint, {

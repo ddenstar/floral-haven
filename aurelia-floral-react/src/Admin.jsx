@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { IMAGES } from "./imageCatalog";
-import { resolveProductImage } from "./ipadSupport";
+import { apiUrl, resolveProductImage } from "./api";
+import { formatMoney, orderTotals } from "./orderTotals";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const ORDER_IMAGE_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23eee9e4'/%3E%3Cpath d='M24 68l16-18 10 10 8-9 14 17H24z' fill='%23c9beb6'/%3E%3Ccircle cx='61' cy='34' r='7' fill='%23c9beb6'/%3E%3C/svg%3E";
 
@@ -41,7 +41,7 @@ function Admin({ token, onLogout }) {
 
   const loadOrders = async () => {
     try {
-      const response = await fetch("http://localhost:5000/api/orders", {
+      const response = await fetch(apiUrl("/api/orders"), {
         headers: {
           Authorization: `Bearer ${token}`
         }
@@ -75,7 +75,7 @@ function Admin({ token, onLogout }) {
 
   const loadSetupRequests = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/admin/setup-requests`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(apiUrl(`/api/admin/setup-requests`), { headers: { Authorization: `Bearer ${token}` } });
       if (response.status === 401 || response.status === 403) return onLogout();
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to load requests.");
@@ -86,7 +86,7 @@ function Admin({ token, onLogout }) {
   const loadProducts = async () => {
     try {
       const response = await fetch(
-        "http://localhost:5000/api/admin/products",
+        apiUrl("/api/admin/products"),
         {
           headers: {
             Authorization: `Bearer ${token}`
@@ -134,7 +134,7 @@ function Admin({ token, onLogout }) {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/admin/add-ons/${addOn.id}`,
+        apiUrl(`/api/admin/add-ons/${addOn.id}`),
         {
           method: "PATCH",
           headers: {
@@ -178,7 +178,7 @@ function Admin({ token, onLogout }) {
       setAddOnsError("");
 
       const response = await fetch(
-        "http://localhost:5000/api/admin/add-ons",
+        apiUrl("/api/admin/add-ons"),
         {
           headers: {
             Authorization: `Bearer ${token}`
@@ -226,7 +226,7 @@ function Admin({ token, onLogout }) {
   const updateOrderStatus = async (orderId, newStatus) => {
     try {
       const response = await fetch(
-        `http://localhost:5000/api/orders/${orderId}/status`,
+        apiUrl(`/api/orders/${orderId}/status`),
         {
           method: "PATCH",
           headers: {
@@ -292,7 +292,7 @@ function Admin({ token, onLogout }) {
       formData.append("image", selectedImage);
 
       const uploadResponse = await fetch(
-        "http://localhost:5000/api/admin/upload",
+        apiUrl("/api/admin/upload"),
         {
           method: "POST",
           headers: {
@@ -311,7 +311,7 @@ function Admin({ token, onLogout }) {
 
       // Create product using uploaded image URL
       const productResponse = await fetch(
-        "http://localhost:5000/api/admin/products",
+        apiUrl("/api/admin/products"),
         {
           method: "POST",
           headers: {
@@ -384,7 +384,7 @@ function Admin({ token, onLogout }) {
   const saveProduct = async (productId) => {
     try {
       const response = await fetch(
-        `http://localhost:5000/api/admin/products/${productId}`,
+        apiUrl(`/api/admin/products/${productId}`),
         {
           method: "PATCH",
           headers: {
@@ -426,7 +426,7 @@ function Admin({ token, onLogout }) {
 
     try {
       await fetch(
-        `http://localhost:5000/api/admin/products/${productId}`,
+        apiUrl(`/api/admin/products/${productId}`),
         {
           method: "DELETE",
           headers: {
@@ -454,7 +454,7 @@ function Admin({ token, onLogout }) {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/admin/products/${productId}/permanent`,
+        apiUrl(`/api/admin/products/${productId}/permanent`),
         {
           method: "DELETE",
           headers: {
@@ -486,7 +486,7 @@ function Admin({ token, onLogout }) {
   const restoreProduct = async (product) => {
     try {
       await fetch(
-        `http://localhost:5000/api/admin/products/${product.id}`,
+        apiUrl(`/api/admin/products/${product.id}`),
         {
           method: "PATCH",
           headers: {
@@ -512,7 +512,7 @@ function Admin({ token, onLogout }) {
   const markSoldOut = async (product) => {
     try {
       await fetch(
-        `http://localhost:5000/api/admin/products/${product.id}`,
+        apiUrl(`/api/admin/products/${product.id}`),
         {
           method: "PATCH",
           headers: {
@@ -578,16 +578,25 @@ function Admin({ token, onLogout }) {
       {activeTab === "orders" && (
         <div className="orders-grid">
 
-          {orders.map((order) => (
+          {orders.map((order) => {
+            const totals = orderTotals(order);
+            return (
             <div className="order-card" key={order.id}>
 
               <div className="order-card-header">
                 <h2>Order #{order.id}</h2>
 
-                <strong>
-                  ${Number(order.subtotal).toFixed(2)}
+                <strong aria-label={`Order total ${formatMoney(totals.total)}`}>
+                  {formatMoney(totals.total)}
                 </strong>
               </div>
+
+              {totals.discount > 0 && (
+                <p className="order-reward-summary">
+                  Subtotal {formatMoney(totals.subtotal)} · Rewards −{formatMoney(totals.discount)}
+                  {totals.pointsRedeemed > 0 && ` (${totals.pointsRedeemed} pts)`}
+                </p>
+              )}
 
               <div className="order-status-section">
                 <label>Status</label>
@@ -694,7 +703,8 @@ function Admin({ token, onLogout }) {
               </div>
 
             </div>
-          ))}
+            );
+          })}
 
         </div>
       )}

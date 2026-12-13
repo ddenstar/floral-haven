@@ -114,7 +114,8 @@ Toolchain: Node v24.24.0 via nvm (`~/.nvm`). Node 20 can't be used: `better-sqli
 ### After Phase 1 (2026-12-12)
 | Check | Result |
 |---|---|
-| Backend tests | **35/35 pass** (checkout 8, config 7, server 20) |
+| Backend tests | **36/36 pass** (checkout 8, config 7, server 21) |
+| Frontend unit tests | **8/8 pass** (`npm test`, Node test runner) |
 | Frontend build | Passes (Vite 6.4.6) |
 | `npm audit` | 0 vulnerabilities in backend and frontend |
 
@@ -136,13 +137,15 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done and tested
 - [x] Make `server.js` testable: exports `{ app, db }` and only listens when run directly. Routes and business logic are unchanged.
 - [x] Replace mock `requests.test.js` with `server.test.js`: 20 tests against the real app (catalog, setup requests, admin auth on all 11 admin routes, product create/edit/hide/restore, add-ons, customer auth, checkout idempotency, overselling, rewards, order status). Each run uses a temp DB and uploads folder.
 
-### Phase 2 — Correctness fixes
-- [ ] Single API base-URL helper used by every component (dev proxy and production)
-- [ ] Store uploads as relative `/uploads/<file>`; resolve images the same way in storefront and admin (existing localhost URLs keep working)
-- [ ] Wire `createCheckoutId` into checkout (iPad/LAN HTTP)
-- [ ] Admin order cards show stored `total` and discount; customer account uses stored `total`
-- [ ] Remove render-time hash side effects; product page loading/not-found states
-- [ ] Fix post-checkout local stock decrement for multiple rows of one product
+### Phase 2 — Correctness fixes (done 2026-12-12)
+- [x] Single API helper `src/api.js` (`apiUrl`) used by every component. Without `VITE_API_URL` requests go to `/floral-haven/api/...` (Vite dev/preview proxy), which also fixes LAN/iPad access. No hard-coded `localhost:5000` remains.
+- [x] Uploads stored as relative `/uploads/<file>`; storefront, product page and admin share `resolveProductImage`. Legacy `http://localhost:5000/uploads/...` rows still resolve. Unknown/unsafe values (e.g. `javascript:`) resolve to nothing.
+- [x] Checkout uses `createCheckoutId` (works without `crypto.randomUUID` on plain HTTP). `ipadSupport.js` merged into `api.js`.
+- [x] Admin order cards show the discounted total plus a "Subtotal · Rewards" line. Shared `orderTotals` helper. Customer account already recomputed subtotal − discount, which is correct for pre-migration orders whose stored `total` defaulted to 0, so it now uses the same helper rather than the raw column.
+- [x] Login/account redirects moved into an effect; product page shows a loading state, then "Product not found" for bad ids (was a blank page). Product fetch now checks `response.ok`.
+- [x] Post-checkout stock decrement sums every cart line for a product.
+- Tests: backend 36/36 (added upload-path test); frontend unit tests 8/8 (`npm test`); build passes; browser run on temp data (production build via `vite preview` + Windows Chrome) confirmed images, redirects, not-found page, totals in account and admin, all API traffic via proxy, 0 console errors.
+- Not browser-tested: placing an order through the UI and the stock decrement (covered by unit/API tests only); access from a real iPad.
 
 ### Phase 3 — Security and validation
 - [ ] Upload: extension from verified MIME type; reject non-images by content signature

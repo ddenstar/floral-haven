@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { apiUrl } from "./api";
+import { orderTotals } from "./orderTotals";
 
-const ACCOUNT_URL = "/floral-haven/api/customers/me";
-const ORDERS_URL = "/floral-haven/api/customers/me/orders";
+const ACCOUNT_URL = apiUrl("/api/customers/me");
+const ORDERS_URL = apiUrl("/api/customers/me/orders");
 
 class UnauthorizedError extends Error {}
 
@@ -143,9 +145,7 @@ function CustomerAccount({ token, onLogout }) {
           <div className="customer-orders-grid">
             {orders.map((order, orderIndex) => {
               const items = Array.isArray(order.items) ? order.items.filter((item) => item && typeof item === "object" && !Array.isArray(item)) : [];
-              const subtotal = finiteNumber(order.subtotal);
-              const discount = Math.max(0, finiteNumber(order.discount));
-              const total = Math.max(0, subtotal - discount);
+              const { total } = orderTotals(order);
               return (
                 <div className="customer-order-card" key={order.id ?? orderIndex}>
                   <div className="customer-order-header"><strong>Order Details</strong><span>${total.toFixed(2)}</span></div>

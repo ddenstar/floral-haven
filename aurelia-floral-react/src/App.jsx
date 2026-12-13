@@ -10,10 +10,11 @@ import ProductDetails from "./ProductDetails";
 import CustomerLogin from "./CustomerLogin";
 import CustomerAccount from "./CustomerAccount";
 import { IMAGES } from "./imageCatalog";
+import { apiUrl, createCheckoutId, resolveProductImage } from "./api";
 import { decorSetups, eventSetups } from "./setupCatalog";
 import SetupRequestForm from "./SetupRequestForm";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 
 const initialProducts = [
   { id: 1, name: 'Blushing Garden', price: 78, image: IMAGES.pinkVase, tag: 'Bestseller' },
@@ -44,6 +45,8 @@ function App() {
     window.location.hash
   );
   const [products, setProducts] = useState(initialProducts);
+  // "loading" until /api/products answers; product pages wait for it instead of rendering blank.
+  const [productsStatus, setProductsStatus] = useState("loading");
 
   // Ignore accents, capitalization, and extra spaces when matching flower names.
   const normalizeSearch = (value) => String(value || "")
@@ -76,7 +79,7 @@ function App() {
     const loadAddOns = async () => {
       try {
         const response = await fetch(
-          `${API_BASE_URL}/api/add-ons`,
+          apiUrl("/api/add-ons"),
           { signal: controller.signal }
         );
 
@@ -104,21 +107,31 @@ function App() {
   }, []);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/api/products`)
-      .then((response) => response.json())
-      .then((data) => {
-          const productsWithImages = data.map((product) => ({
-            ...product,
-            image: product.imageKey?.startsWith("http")
-              ? product.imageKey
-              : IMAGES[product.imageKey]
-          }));
+    const controller = new AbortController();
 
-          setProducts(productsWithImages);
-        })
+    fetch(apiUrl("/api/products"), { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Products request failed (${response.status}).`);
+        return response.json();
+      })
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error("Invalid products list.");
+
+        const productsWithImages = data.map((product) => ({
+          ...product,
+          image: resolveProductImage(product.imageKey, IMAGES)
+        }));
+
+        setProducts(productsWithImages);
+        setProductsStatus("loaded");
+      })
       .catch((error) => {
+        if (error.name === "AbortError") return;
         console.error("Backend connection error:", error);
+        setProductsStatus("error");
       });
+
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -143,7 +156,7 @@ function App() {
     const loadCustomerRewards = async () => {
       try {
         const response = await fetch(
-          `${API_BASE_URL}/api/customers/me`,
+          apiUrl("/api/customers/me"),
           {
             headers: {
               Authorization: `Bearer ${customerToken}`
@@ -186,6 +199,16 @@ function App() {
   const selectedProduct = products.find(
     (product) => product.id === selectedProductId
   );
+
+  // Signed-in customers on #login go to their account; signed-out customers on #account go to login.
+  const loginRedirect =
+    isCustomerLoginPage && customerToken ? "account"
+      : isCustomerAccountPage && !customerToken ? "login"
+        : "";
+
+  useEffect(() => {
+    if (loginRedirect) window.location.hash = loginRedirect;
+  }, [loginRedirect]);
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [cartItems, setCartItems] = useState([])
@@ -376,8 +399,14 @@ function App() {
     );
   }
 
-  if (selectedProductId && !selectedProduct) {
-    return null;
+  if (selectedProductId && !selectedProduct && productsStatus === "loading") {
+    return (
+      <div className="product-details-page">
+        <div className="product-not-found" role="status" aria-live="polite">
+          <h2>Loading arrangement…</h2>
+        </div>
+      </div>
+    );
   }
 
   if (setupPageMatch) {
@@ -420,15 +449,8 @@ function App() {
       );
     }
 
-    if (
-      isCustomerLoginPage &&
-      customerToken
-    ) {
-      window.location.hash = "account";
-    }
-
-    if (isCustomerAccountPage && !customerToken) {
-      window.location.hash = "login";
+    if (loginRedirect) {
+      return null;
     }
 
     if (isCustomerAccountPage && customerToken) {
@@ -496,9 +518,9 @@ function App() {
       // Reuse the same key after a lost response; the server returns the saved order.
       const fingerprint = JSON.stringify({ order, customerToken });
       if (!checkoutAttempt.current || checkoutAttempt.current.fingerprint !== fingerprint) {
-        checkoutAttempt.current = { fingerprint, requestId: crypto.randomUUID() };
+        checkoutAttempt.current = { fingerprint, requestId: createCheckoutId() };
       }
-      const response = await fetch(`${API_BASE_URL}/api/orders`, {
+      const response = await fetch(apiUrl("/api/orders"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -531,9 +553,14 @@ function App() {
       }
 
       checkoutAttempt.current = null;
+      // A product can appear in several cart rows (different extras); they share one stock count.
+      const orderedQuantities = new Map();
+      for (const item of order.items) {
+        orderedQuantities.set(item.id, (orderedQuantities.get(item.id) || 0) + item.quantity);
+      }
       setProducts((current) => current.map((product) => ({
         ...product,
-        stock: Math.max(0, (product.stock ?? 0) - (order.items.find((item) => item.id === product.id)?.quantity || 0))
+        stock: Math.max(0, (product.stock ?? 0) - (orderedQuantities.get(product.id) || 0))
       })));
       setRewardPoints(0);
 
