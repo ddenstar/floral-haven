@@ -1,0 +1,157 @@
+# Floral Haven — Project Status
+
+_Audit date: 2026-12-12 · Base: `ai-agent-workspace` @ `9851276` · Working branch: `dev/project-completion`_
+
+## 1. Architecture
+
+| Layer | Location | Notes |
+|---|---|---|
+| Frontend | `aurelia-floral-react/` | React 18 + Vite 6, plain CSS (`styles.css`, ~2,600 lines), `lucide-react` icons. Hash routing in `App.jsx`. Vite `base` is `/floral-haven/`. Dev proxy sends `/floral-haven/api` and `/floral-haven/uploads` to `localhost:5000`. |
+| Backend | `backend/` | Express 5 single file (`server.js`). better-sqlite3 (`backend/orders.db`). JWT auth (bcryptjs). multer uploads to `backend/uploads/`. Checkout logic lives in `checkout.js` and is unit-tested. |
+| Deploy | `.github/workflows/deploy.yml` | On push to `main`, deploys **only the frontend** to GitHub Pages. No backend hosting is defined, and `VITE_API_URL` is not set at build time. |
+
+**Required backend env vars (undocumented, no `.env.example`):** `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` (bcrypt). The port is hard-coded to 5000.
+
+### Database schema (created and migrated at startup in `server.js`)
+- **products**: id, name, price, image_key, tag, category (default `'Flowers'`), description, stock, active, created_at. Six starter products are seeded when the table is empty.
+- **orders**: id, items (JSON snapshot), subtotal, created_at, customer_id, customer (JSON), status (default `'New'`), discount, points_redeemed, total.
+- **customers**: id, name, email (unique), password_hash, phone, points, created_at.
+- **add_ons**: id, name (unique), price (nullable), active. Seeded inactive: Teddy Bear, Balloons, Chocolates.
+- **setup_requests**: id, request_type, setup_id, setup_title, setup_image, customer_name, contact, event_date, location, budget, notes, created_at.
+- **checkout_requests**: request_id, fingerprint, response. Makes checkout idempotent (created in `checkout.js`).
+
+### API endpoints
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/products` | — | Active products |
+| GET | `/api/add-ons` | — | Enabled, priced extras |
+| POST | `/api/orders` | optional customer | Atomic checkout (stock, rewards, idempotency) |
+| POST | `/api/setup-requests` | — | Decor/event setup enquiry |
+| POST | `/api/customers/register`, `/api/customers/login` | — | Customer auth (7-day JWT) |
+| GET | `/api/customers/me`, `/api/customers/me/orders` | customer | Profile, points, order history |
+| POST | `/api/admin/login` | — | Admin auth (env credentials, 8-hour JWT) |
+| GET | `/api/orders` | admin | All orders |
+| PATCH | `/api/orders/:id/status` | admin | New → Preparing → Ready → Out for Delivery → Delivered |
+| GET/POST | `/api/admin/products` | admin | List all / create |
+| PATCH/DELETE | `/api/admin/products/:id` | admin | Edit / hide (soft delete) |
+| DELETE | `/api/admin/products/:id/permanent` | admin | Hard delete |
+| POST | `/api/admin/upload` | admin | Product image upload (≤5 MB, jpg/png/webp) |
+| GET/PATCH | `/api/admin/add-ons[/:id]` | admin | Manage extras |
+| GET | `/api/admin/setup-requests` | admin | View setup requests |
+
+## 2. Feature status
+
+### Completed (working end-to-end locally)
+- Storefront home: hero, categories, best sellers, search with accent-insensitive matching, category filters
+- Product detail page with quantity, stock display and add-on selection
+- Cart drawer with per-combination rows (product + extras) and stock-capped quantities
+- Checkout: server-verified prices, atomic stock decrement, idempotent retries, reward redemption (500 pts → $5, 1000 pts → $15), 1 point per $1 earned
+- Customer registration, login, account page (profile, points progress, order history with extras)
+- Admin login, orders dashboard with status updates and item images, product CRUD with image upload, hide/restore/sold-out, add-on pricing and availability
+- Decor and Events setup galleries with request form, stored in the backend and shown in the admin Requests tab
+- Unit tests for checkout (8 tests)
+
+### Partially completed
+- **API base URL handling is inconsistent across three strategies**, so the site works only on the dev machine:
+  - `App.jsx` and `SetupRequestForm.jsx` use `VITE_API_URL` and fall back to `http://localhost:5000`.
+  - `Admin.jsx` (most calls) and `AdminLogin.jsx` hard-code `http://localhost:5000`.
+  - `CustomerLogin.jsx` and `CustomerAccount.jsx` use relative `/floral-haven/api/...`, which only works through the Vite dev proxy.
+- **Uploaded image URLs** are saved as absolute `http://localhost:5000/uploads/...`. `Admin.jsx` normalizes them via `resolveProductImage`, but the storefront (`App.jsx`) does not.
+- **iPad/HTTP support**: `ipadSupport.createCheckoutId` exists, but checkout still calls `crypto.randomUUID()` directly. That call is unavailable on plain-HTTP LAN origins, so checkout fails there.
+- **Setup-request tests** (`requests.test.js`) don't exercise `server.js`. They use a mock server and an in-memory table, and the date regex is double-escaped, so only rejection paths are checked. `server.js` can't be imported in tests because it opens `orders.db` and calls `listen` at load time.
+- **Category filters**: seeded products have category `Flowers`, so every filter except "All" shows 0 items until an admin recategorizes them.
+- **Admin product edit** cannot change the image or tag. New products require an upload and can't use the built-in image catalog.
+- **Order totals in admin** show `subtotal` instead of `total`, so the rewards discount isn't reflected. The customer account recomputes the total instead of reading the stored `total`.
+- **Delivery pricing**: the announcement promises free delivery over $95 and the cart says "Delivery and taxes are calculated at checkout," but no delivery fee or tax is ever calculated.
+
+### Missing
+- Online payment (orders are placed with no payment step)
+- Production backend hosting and a production API URL. The GitHub Pages build talks to `localhost:5000`.
+- Sections linked from the main nav: `#custom-order`, `#faq`, `#gallery`. "Our Story" (`#about`) points at the newsletter block.
+- Newsletter signup (the form does nothing), real social links (`href="#"`), verified testimonials, real setup photos
+- Order or request notifications to the shop and customer (email/SMS)
+- Customer password reset and profile editing
+- Setup-request status workflow in admin (contacted, quoted, booked…)
+- `.env.example` / setup README (the README still describes the "Aurelia Floral" template)
+- Frontend tests and linting
+
+## 3. Defects and risks found
+
+**Data / repo safety**
+1. `.gitignore` does **not** cover `backend/uploads/`, `*.db-wal`/`*.db-shm`, backups (`*.bak`), or `.env.*` variants. Uploaded files could be committed by accident.
+2. A stray root `package-lock.json` is named for the frontend and contains no packages.
+
+**Security**
+3. Upload filename extension comes from the client's `originalname`, and the type check trusts the client-sent MIME type. A file such as `x.html` sent as `image/png` would be served from `/uploads`, which is a stored-XSS vector on the API origin.
+4. Setup requests accept any client-supplied `setupImage` string as long as it contains the key (e.g. "spring"), and admin renders it as `<img src>`. The image should be derived server-side from `setupId`.
+5. No rate limiting on admin or customer login, or on public POST endpoints. CORS is fully open.
+6. No startup check for `JWT_SECRET` and the admin env vars. A missing value produces 500s at login instead of a clear startup error.
+
+**Validation**
+7. Admin product create and edit accept negative or non-numeric price and stock (e.g. `NaN`, strings, any `active` value). An empty stock field becomes 0.
+8. Customer register doesn't validate email format or field types. Checkout accepts past delivery dates and malformed email or phone. There are no length limits on free-text fields.
+
+**Frontend logic**
+9. `App.jsx` sets `window.location.hash` during render for login/account redirects (a side effect in render).
+10. `#product/<id>` renders a blank page while products load or when the id is invalid, so `ProductDetails`'s "not found" view never appears.
+11. The local stock decrement after checkout only counts the first cart row per product. Several extras combinations of the same product under-decrement until reload.
+12. If the backend is unreachable, the fallback `initialProducts` have no `stock`, so every "Add to bag" fails with "unavailable."
+13. `index.html` meta description still says "Aurelia Floral — modern flower shop React concept."
+
+## 4. Verification results (baseline, 2026-12-12)
+
+Toolchain: Node v24.24.0 via nvm (`~/.nvm`). Node 20 can't be used: `better-sqlite3@13.0.3` requires Node >=22.
+
+| Check | Result |
+|---|---|
+| Backend install | `npm ci` fails: npm tries `node-gyp rebuild` (no `make`/compiler on this machine) even though the package ships a `linux-x64` prebuilt binary. **`npm ci --ignore-scripts` works.** No backend dependency needs install scripts (0 `hasInstallScript` in the lockfile). |
+| Backend tests (`npm test`) | **9 passed, 1 failed.** `requests.test.js` "setup request validation and persistence" expects SQLite to reject an empty `customer_name`, but `NOT NULL` accepts `''`. The test was broken when committed and doesn't touch `server.js`. |
+| Frontend build (`npm run build`) | **Passes** (Vite 6.4.3). JS 204.7 kB (62.2 kB gzip), CSS 33.9 kB. `logo-image-for-website.png` is **881 kB** and should be compressed. |
+| Backend `npm audit` | 4 issues: proxy-addr (critical), body-parser (high), qs (moderate) are transitive via express; **multer (high, direct)**. Fixes are available. |
+| Frontend `npm audit` | vite (high, direct; dev server), source-map-js (high, transitive). Fixes are available. |
+| `.gitignore` | `aurelia-floral-react/dist/` is also **not ignored**. |
+
+## 5. Completion checklist
+
+Legend: `[ ]` to do · `[~]` in progress · `[x]` done and tested
+
+### Phase 0 — Baseline
+- [x] Read and document architecture, schema, endpoints, features
+- [x] Create `dev/project-completion` branch from `ai-agent-workspace`
+- [x] Install Node.js runtime (v24 via nvm) and record baseline test and build results
+
+### Phase 1 — Safety and configuration
+- [ ] Harden `.gitignore` (uploads, SQLite WAL/SHM, backups, `.env.*`, `dist/`); remove stray root lockfile
+- [ ] Fix the failing setup-request test (folded into the real endpoint tests below)
+- [ ] Apply `npm audit fix` (multer, express transitive deps, vite) and re-run tests and build
+- [ ] Document install (`npm ci --ignore-scripts` for the backend) and Node >=22 in the README; add `engines`
+- [ ] Add `backend/.env.example` and validate required env vars at startup; `PORT` from env
+- [ ] Make `server.js` testable (export `app`, configurable DB path) without changing behavior
+- [ ] Replace mock `requests.test.js` with real endpoint tests (setup requests, auth, admin products, add-ons)
+
+### Phase 2 — Correctness fixes
+- [ ] Single API base-URL helper used by every component (dev proxy and production)
+- [ ] Store uploads as relative `/uploads/<file>`; resolve images the same way in storefront and admin (existing localhost URLs keep working)
+- [ ] Wire `createCheckoutId` into checkout (iPad/LAN HTTP)
+- [ ] Admin order cards show stored `total` and discount; customer account uses stored `total`
+- [ ] Remove render-time hash side effects; product page loading/not-found states
+- [ ] Fix post-checkout local stock decrement for multiple rows of one product
+
+### Phase 3 — Security and validation
+- [ ] Upload: extension from verified MIME type; reject non-images by content signature
+- [ ] Setup requests: derive image server-side; length limits
+- [ ] Admin product validation (price, stock, active, category)
+- [ ] Customer register/checkout validation (email, phone, future delivery date, lengths)
+- [ ] Login rate limiting; CORS restricted to configured origins
+
+### Phase 4 — Missing features (need client input)
+- [ ] Delivery fee and tax rules (free over $95?)
+- [ ] Payment provider
+- [ ] Content: FAQ, Gallery, Custom Order, Our Story, social links, real photos, testimonials
+- [ ] Newsletter storage or provider
+- [ ] Shop and customer notifications
+- [ ] Setup-request status workflow in admin
+- [ ] Password reset / profile edit
+- [ ] Production hosting for the backend and `VITE_API_URL` in the deploy workflow
+- [ ] Update README and meta description
+- [ ] Compress the 881 kB logo image
