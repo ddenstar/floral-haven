@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apiUrl, createCheckoutId, getBackendBase, resolveProductImage } from "./api.js";
 import { orderTotals, formatMoney } from "./orderTotals.js";
+import { todayLocal } from "./dates.js";
 
 const IMAGES = { pinkVase: "https://images.example/pink.jpg" };
 const DEV = "/floral-haven";
@@ -65,4 +66,12 @@ test("order totals subtract rewards and handle orders saved before the total col
   assert.equal(orderTotals({ subtotal: 10.1, discount: 5 }).total, 5.1);
   assert.equal(orderTotals(null).total, 0);
   assert.equal(formatMoney(87), "$87.00");
+});
+
+test("todayLocal uses the visitor's calendar day", () => {
+  // 03:00 UTC on Dec 12 is still Dec 11 in Toronto (UTC-5): offset +300 minutes.
+  const torontoEvening = { getTime: () => Date.parse("2026-12-12T03:00:00Z"), getTimezoneOffset: () => 300 };
+  assert.equal(todayLocal(torontoEvening), "2026-12-11");
+  const tokyoMorning = { getTime: () => Date.parse("2026-12-11T20:00:00Z"), getTimezoneOffset: () => -540 };
+  assert.equal(todayLocal(tokyoMorning), "2026-12-12");
 });

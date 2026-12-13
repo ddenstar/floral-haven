@@ -16,7 +16,7 @@ function fixture(t) {
   `);
   const body = () => ({
     requestId: randomUUID(), items: [{ id: 1, quantity: 1 }], rewardPoints: 0,
-    customer: { name: 'Test', email: 'test@example.com', phone: '123', address: 'Test address', deliveryDate: '2026-10-01' }
+    customer: { name: 'Test', email: 'test@example.com', phone: '555-0100', address: 'Test address', deliveryDate: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }
   });
   const stock = () => db.prepare('SELECT stock FROM products WHERE id = 1').get().stock;
   const count = () => db.prepare('SELECT count(*) AS n FROM orders').get().n;

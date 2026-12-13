@@ -10,8 +10,25 @@ function loadConfig(env = process.env) {
     port,
     // Relative paths are resolved from the backend folder, not the shell's working directory.
     databasePath: path.resolve(__dirname, env.DATABASE_PATH || "orders.db"),
-    uploadsDirectory: path.resolve(__dirname, env.UPLOADS_DIR || "uploads")
+    uploadsDirectory: path.resolve(__dirname, env.UPLOADS_DIR || "uploads"),
+    // Comma-separated list of sites allowed to call the API from a browser,
+    // e.g. "https://ddenstar.github.io". Empty: only localhost / 127.0.0.1 (development).
+    corsOrigins: (env.CORS_ORIGINS || "")
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter(Boolean),
+    // Number of reverse proxies in front of the server (0 = none).
+    trustProxy: env.TRUST_PROXY ? Number(env.TRUST_PROXY) : 0
   };
+}
+
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
+// Whether a browser Origin header may call the API.
+function isAllowedOrigin(origin, corsOrigins) {
+  if (!origin) return true; // same-origin requests, curl, server-to-server
+  if (corsOrigins.length) return corsOrigins.includes(origin);
+  return LOCAL_ORIGIN.test(origin);
 }
 
 // Returns a list of problems that would stop the server from working correctly.
@@ -37,6 +54,16 @@ function validateEnv(env = process.env) {
     }
   }
 
+  if (env.TRUST_PROXY && !/^\d{1,2}$/.test(env.TRUST_PROXY)) {
+    problems.push("TRUST_PROXY must be the number of proxies in front of the server (for example 1).");
+  }
+
+  for (const origin of (env.CORS_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean)) {
+    if (!/^https?:\/\/[^/\s]+\/?$/.test(origin)) {
+      problems.push(`CORS_ORIGINS entry "${origin}" must be an origin like https://example.com (no path).`);
+    }
+  }
+
   return problems;
 }
 
@@ -48,4 +75,4 @@ function envWarnings(env = process.env) {
   return warnings;
 }
 
-module.exports = { loadConfig, validateEnv, envWarnings, REQUIRED_ENV };
+module.exports = { isAllowedOrigin, loadConfig, validateEnv, envWarnings, REQUIRED_ENV };

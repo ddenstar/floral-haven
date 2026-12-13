@@ -1,6 +1,6 @@
 const { test, before, after, describe } = require("node:test");
 const assert = require("node:assert/strict");
-const { startTestServer, ADMIN_USERNAME, ADMIN_PASSWORD } = require("./test-helpers");
+const { startTestServer, ADMIN_USERNAME, ADMIN_PASSWORD, futureDate } = require("./test-helpers");
 
 let ctx;
 before(async () => { ctx = await startTestServer(); });
@@ -12,7 +12,7 @@ const validSetupRequest = () => ({
   setupImage: "/floral-haven/assets/coral-abc123.jpg",
   customerName: "Jordan Lee",
   contact: "jordan@example.com",
-  eventDate: "2027-05-14",
+  eventDate: futureDate(60),
   location: "Grand Hall",
   budget: "5000",
   notes: "Pastel palette"
@@ -26,7 +26,7 @@ const checkoutBody = (overrides = {}) => ({
     email: "sam@example.com",
     phone: "555-0100",
     address: "1 Garden Way",
-    deliveryDate: "2027-02-14",
+    deliveryDate: futureDate(30),
     message: ""
   },
   ...overrides
@@ -64,7 +64,38 @@ describe("setup requests (real endpoint)", () => {
     assert.equal(res.body.request.request_type, "event");
     assert.equal(res.body.request.customer_name, "Jordan Lee");
     const row = ctx.db.prepare("SELECT * FROM setup_requests WHERE id = ?").get(res.body.request.id);
-    assert.equal(row.event_date, "2027-05-14");
+    assert.equal(row.event_date, validSetupRequest().eventDate);
+  });
+
+  test("stores the approved setup's own image key and ignores the client's", async () => {
+    const res = await ctx.request("POST", "/api/setup-requests", {
+      body: { ...validSetupRequest(), setupImage: "https://tracker.example/pixel.gif?coral" }
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.request.setup_image, "coral");
+  });
+
+  test("rejects past event dates and overlong fields", async () => {
+    let res = await ctx.request("POST", "/api/setup-requests", { body: { ...validSetupRequest(), eventDate: "2020-01-01" } });
+    assert.equal(res.status, 400);
+    res = await ctx.request("POST", "/api/setup-requests", { body: { ...validSetupRequest(), notes: "x".repeat(2001) } });
+    assert.equal(res.status, 400);
+    res = await ctx.request("POST", "/api/setup-requests", { body: { ...validSetupRequest(), customerName: "x".repeat(101) } });
+    assert.equal(res.status, 400);
+    res = await ctx.request("POST", "/api/setup-requests", { body: { ...validSetupRequest(), setupId: "__proto__" } });
+    assert.equal(res.status, 400);
+  });
+
+  test("limits each address to 10 setup requests per hour", async () => {
+    const ip = "203.0.113.50";
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal((await ctx.request("POST", "/api/setup-requests", { body: validSetupRequest(), ip })).status, 201);
+    }
+    const blocked = await ctx.request("POST", "/api/setup-requests", { body: validSetupRequest(), ip });
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+    // Other visitors are unaffected.
+    assert.equal((await ctx.request("POST", "/api/setup-requests", { body: validSetupRequest() })).status, 201);
   });
 
   test("rejects an empty or whitespace-only customer name", async () => {
@@ -303,5 +334,170 @@ describe("customers, checkout and rewards", () => {
     assert.equal(ctx.db.prepare("SELECT status FROM orders WHERE id = ?").get(order.body.orderId).status, "Preparing");
     const bad = await ctx.request("PATCH", `/api/orders/${order.body.orderId}/status`, { token, body: { status: "Lost" } });
     assert.equal(bad.status, 400);
+  });
+});
+
+describe("security and validation (Phase 3)", () => {
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  const upload = async (bytes, type, filename) => {
+    const form = new FormData();
+    form.append("image", new Blob([bytes], { type }), filename);
+    return ctx.request("POST", "/api/admin/upload", { token: await ctx.adminToken(), body: form });
+  };
+
+  test("uploads are identified by content, not by the claimed type or file name", async () => {
+    const html = Buffer.from("<html><script>alert(document.cookie)</script></html>");
+    let res = await upload(html, "image/png", "evil.html");
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /JPG, PNG, and WEBP/);
+
+    // A real PNG with a misleading name is stored with the right extension.
+    res = await upload(PNG, "image/png", "photo.html");
+    assert.equal(res.status, 201);
+    assert.match(res.body.imageUrl, /^\/uploads\/\d+-[0-9a-f]{16}\.png$/);
+
+    const served = await fetch(ctx.baseUrl + res.body.imageUrl);
+    assert.equal(served.headers.get("content-type"), "image/png");
+    assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+    assert.match(served.headers.get("content-security-policy"), /sandbox/);
+  });
+
+  test("upload errors come back as JSON, not HTML", async () => {
+    let res = await upload(Buffer.from("GIF89a"), "image/gif", "anim.gif");
+    assert.equal(res.status, 400);
+    assert.ok(res.body?.message);
+
+    res = await upload(Buffer.alloc(5 * 1024 * 1024 + 1, 0xff), "image/jpeg", "huge.jpg");
+    assert.equal(res.status, 413);
+    assert.match(res.body.message, /5 MB/);
+  });
+
+  test("admin product fields are validated", async () => {
+    const token = await ctx.adminToken();
+    const base = { name: "Validation Bouquet", price: 30, stock: 3 };
+    const bad = [
+      { price: -5 }, { price: 0 }, { price: "30" }, { price: 10.555 }, { price: 1e9 },
+      { stock: -1 }, { stock: 2.5 }, { stock: "4" },
+      { name: "   " }, { name: "x".repeat(121) },
+      { description: "x".repeat(2001) },
+      { imageKey: "javascript:alert(1)" }, { imageKey: "https://tracker.example/x.png" }, { imageKey: "/uploads/../server.js" }
+    ];
+    for (const override of bad) {
+      const res = await ctx.request("POST", "/api/admin/products", { token, body: { ...base, ...override } });
+      assert.equal(res.status, 400, `should reject ${JSON.stringify(override).slice(0, 60)}`);
+    }
+
+    const created = await ctx.request("POST", "/api/admin/products", { token, body: { ...base, imageKey: "/uploads/123-abc.png", name: "  Trimmed Name  " } });
+    assert.equal(created.status, 201);
+    const row = ctx.db.prepare("SELECT * FROM products WHERE id = ?").get(created.body.productId);
+    assert.equal(row.name, "Trimmed Name");
+
+    for (const active of ["yes", 2]) {
+      const res = await ctx.request("PATCH", `/api/admin/products/${row.id}`, { token, body: { active } });
+      assert.equal(res.status, 400);
+    }
+    assert.equal((await ctx.request("PATCH", `/api/admin/products/${row.id}`, { token, body: { active: false } })).status, 200);
+    assert.equal(ctx.db.prepare("SELECT active FROM products WHERE id = ?").get(row.id).active, 0);
+  });
+
+  test("editing a product keeps an older stored image URL", async () => {
+    const token = await ctx.adminToken();
+    const legacy = "http://localhost:5000/uploads/1700000000000-123456789.jpg";
+    const info = ctx.db.prepare("INSERT INTO products (name, price, image_key, tag, category, description, stock, active) VALUES ('Legacy', 20, ?, '', 'Flowers', '', 1, 1)").run(legacy);
+    const id = Number(info.lastInsertRowid);
+    // The admin UI sends every field back, including the unchanged image.
+    const res = await ctx.request("PATCH", `/api/admin/products/${id}`, {
+      token,
+      body: { name: "Legacy", price: 22, imageKey: legacy, tag: "", category: "Flowers", description: "", stock: 1, active: 1 }
+    });
+    assert.equal(res.status, 200);
+    const row = ctx.db.prepare("SELECT price, image_key FROM products WHERE id = ?").get(id);
+    assert.deepEqual({ ...row }, { price: 22, image_key: legacy });
+    // But it cannot be changed to an arbitrary URL.
+    const swap = await ctx.request("PATCH", `/api/admin/products/${id}`, { token, body: { imageKey: "https://elsewhere.example/a.jpg" } });
+    assert.equal(swap.status, 400);
+  });
+
+  test("checkout validates customer details", async () => {
+    const cases = [
+      { email: "not-an-email" },
+      { phone: "123" },
+      { phone: "call me maybe" },
+      { deliveryDate: "2020-01-01" },
+      { deliveryDate: "2027-02-30" },
+      { deliveryDate: futureDate(400) },
+      { address: "x".repeat(301) },
+      { message: "x".repeat(501) }
+    ];
+    for (const override of cases) {
+      const body = checkoutBody();
+      body.customer = { ...body.customer, ...override };
+      const res = await ctx.request("POST", "/api/orders", { body });
+      assert.equal(res.status, 400, `should reject ${JSON.stringify(override).slice(0, 50)}`);
+    }
+  });
+
+  test("order snapshots keep only safe image keys", async () => {
+    const res = await ctx.request("POST", "/api/orders", {
+      body: checkoutBody({ items: [{ id: 2, quantity: 1, imageKey: "https://tracker.example/p.gif" }] })
+    });
+    assert.equal(res.status, 201);
+    const items = JSON.parse(ctx.db.prepare("SELECT items FROM orders WHERE id = ?").get(res.body.orderId).items);
+    const product = ctx.db.prepare("SELECT image_key FROM products WHERE id = 2").get();
+    assert.equal(items[0].imageKey, product.image_key);
+  });
+
+  test("registration validates email, password type and phone", async () => {
+    const base = { name: "Val Idate", email: "val@example.com", password: "password123" };
+    for (const override of [{ email: "nope" }, { password: 12345678 }, { password: "x".repeat(201) }, { phone: "12" }, { name: "x".repeat(101) }]) {
+      const res = await ctx.request("POST", "/api/customers/register", { body: { ...base, ...override } });
+      assert.equal(res.status, 400, `should reject ${JSON.stringify(override).slice(0, 50)}`);
+    }
+  });
+
+  test("logins handle missing or odd bodies without crashing", async () => {
+    assert.equal((await ctx.request("POST", "/api/admin/login")).status, 401);
+    assert.equal((await ctx.request("POST", "/api/admin/login", { body: { username: ["a"], password: { x: 1 } } })).status, 401);
+    assert.equal((await ctx.request("POST", "/api/customers/login")).status, 400);
+    assert.equal((await ctx.request("POST", "/api/customers/login", { body: { email: 5, password: true } })).status, 401);
+  });
+
+  test("10 failed logins from one address are blocked; successes don't count", async () => {
+    const ip = "198.51.100.7";
+    const good = { username: ADMIN_USERNAME, password: ADMIN_PASSWORD };
+    for (let i = 0; i < 5; i += 1) {
+      assert.equal((await ctx.request("POST", "/api/admin/login", { body: good, ip })).status, 200);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal((await ctx.request("POST", "/api/admin/login", { body: { ...good, password: "wrong" }, ip })).status, 401);
+    }
+    const blocked = await ctx.request("POST", "/api/admin/login", { body: good, ip });
+    assert.equal(blocked.status, 429);
+    // Customer login shares the limit for that address.
+    assert.equal((await ctx.request("POST", "/api/customers/login", { body: { email: "a@b.co", password: "whatever1" }, ip })).status, 429);
+    // A different address can still sign in.
+    assert.equal((await ctx.request("POST", "/api/admin/login", { body: good })).status, 200);
+  });
+
+  test("CORS allows localhost in development and refuses other sites", async () => {
+    const local = await ctx.request("GET", "/api/products", { headers: { Origin: "http://localhost:5173" } });
+    assert.equal(local.headers.get("access-control-allow-origin"), "http://localhost:5173");
+    const other = await ctx.request("GET", "/api/products", { headers: { Origin: "https://evil.example" } });
+    assert.equal(other.headers.get("access-control-allow-origin"), null);
+  });
+
+  test("bad JSON gets a JSON 400 and responses carry security headers", async () => {
+    const res = await fetch(ctx.baseUrl + "/api/customers/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{not json"
+    });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).message, /not valid JSON/);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(res.headers.get("x-frame-options"), "DENY");
   });
 });

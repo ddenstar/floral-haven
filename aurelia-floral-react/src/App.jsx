@@ -11,6 +11,7 @@ import CustomerLogin from "./CustomerLogin";
 import CustomerAccount from "./CustomerAccount";
 import { IMAGES } from "./imageCatalog";
 import { apiUrl, createCheckoutId, resolveProductImage } from "./api";
+import { todayLocal } from "./dates";
 import { decorSetups, eventSetups } from "./setupCatalog";
 import SetupRequestForm from "./SetupRequestForm";
 
@@ -837,6 +838,7 @@ function App() {
             <input
               type="date"
               name="deliveryDate"
+              min={todayLocal()}
               value={customer.deliveryDate}
               onChange={handleCustomerChange}
             />
