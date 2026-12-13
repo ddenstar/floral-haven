@@ -1,9 +1,10 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "test": "node --test checkout.test.js requests.test.js"
+    "start": "node server.js",
+    "test": "node --test checkout.test.js config.test.js server.test.js"
   },
   "keywords": [],
   "author": "",
@@ -17,5 +18,8 @@
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.3.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

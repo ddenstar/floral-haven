@@ -1,4 +1,4 @@
-require("dotenv").config();
+require("dotenv").config({ path: require("path").join(__dirname, ".env"), quiet: true });
 
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -9,6 +9,23 @@ const Database = require("better-sqlite3");
 const path = require("path");
 const multer = require("multer");
 const fs = require("fs");
+const { loadConfig, validateEnv, envWarnings } = require("./config");
+
+const config = loadConfig();
+
+// When started directly, refuse to start (before touching the database or uploads
+// folder) if required settings are missing. Tests import the app and set their own env.
+if (require.main === module) {
+  const problems = validateEnv();
+
+  if (problems.length > 0) {
+    console.error("Floral Haven backend cannot start. Fix backend/.env (see .env.example):");
+    for (const problem of problems) console.error(`  - ${problem}`);
+    process.exit(1);
+  }
+
+  for (const warning of envWarnings()) console.warn(`Warning: ${warning}`);
+}
 
 const APPROVED_SETUP_REQUESTS = {
   "garden-aisle": { type: "decor", title: "Garden Aisle", imageKey: "spring" },
@@ -18,7 +35,7 @@ const APPROVED_SETUP_REQUESTS = {
 };
 
 const app = express();
-const PORT = 5000;
+const PORT = config.port;
 
 // Middleware
 app.use(cors());
@@ -28,17 +45,13 @@ app.use(express.json());
 // PRODUCT IMAGE UPLOADS
 // -----------------------
 
-const uploadsDirectory = path.join(__dirname, "uploads");
+const uploadsDirectory = config.uploadsDirectory;
 
 if (!fs.existsSync(uploadsDirectory)) {
-  fs.mkdirSync(uploadsDirectory);
+  fs.mkdirSync(uploadsDirectory, { recursive: true });
 }
 
 app.use(
-// -----------------------
-// CUSTOMER ACCOUNTS
-// -----------------------
-
   "/uploads",
   express.static(uploadsDirectory)
 );
@@ -89,7 +102,7 @@ const upload = multer({
 // DATABASE
 // -----------------------
 
-const db = new Database(path.join(__dirname, "orders.db"));
+const db = new Database(config.databasePath);
 
 db.prepare(`
   CREATE TABLE IF NOT EXISTS orders (
@@ -1052,6 +1065,10 @@ app.patch("/api/admin/add-ons/:id", requireAdmin, (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = { app, db };

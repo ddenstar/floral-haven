@@ -111,6 +111,13 @@ Toolchain: Node v24.24.0 via nvm (`~/.nvm`). Node 20 can't be used: `better-sqli
 | Frontend `npm audit` | vite (high, direct; dev server), source-map-js (high, transitive). Fixes are available. |
 | `.gitignore` | `aurelia-floral-react/dist/` is also **not ignored**. |
 
+### After Phase 1 (2026-12-12)
+| Check | Result |
+|---|---|
+| Backend tests | **35/35 pass** (checkout 8, config 7, server 20) |
+| Frontend build | Passes (Vite 6.4.6) |
+| `npm audit` | 0 vulnerabilities in backend and frontend |
+
 ## 5. Completion checklist
 
 Legend: `[ ]` to do · `[~]` in progress · `[x]` done and tested
@@ -121,13 +128,13 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done and tested
 - [x] Install Node.js runtime (v24 via nvm) and record baseline test and build results
 
 ### Phase 1 — Safety and configuration
-- [ ] Harden `.gitignore` (uploads, SQLite WAL/SHM, backups, `.env.*`, `dist/`); remove stray root lockfile
-- [ ] Fix the failing setup-request test (folded into the real endpoint tests below)
-- [ ] Apply `npm audit fix` (multer, express transitive deps, vite) and re-run tests and build
-- [ ] Document install (`npm ci --ignore-scripts` for the backend) and Node >=22 in the README; add `engines`
-- [ ] Add `backend/.env.example` and validate required env vars at startup; `PORT` from env
-- [ ] Make `server.js` testable (export `app`, configurable DB path) without changing behavior
-- [ ] Replace mock `requests.test.js` with real endpoint tests (setup requests, auth, admin products, add-ons)
+- [x] Harden `.gitignore` (uploads, SQLite WAL/SHM/journal, backups, `.env.*` except `.env.example`, `dist/`, logs); remove stray root lockfile. _Verified with `git check-ignore` on each path; no sensitive file is tracked._
+- [x] Fix the failing setup-request test. _Replaced by real endpoint tests, including empty and whitespace-only names._
+- [x] Apply `npm audit fix` (no `--force`): multer 2.5.0, express transitive deps, vite 6.4.6. _Both projects: 0 vulnerabilities. Lockfiles only; tests and build pass._
+- [x] Document install in root `README.md` (Node >=22, `npm ci --ignore-scripts`, env setup, never-commit list); `engines` and `start` script in `backend/package.json`
+- [x] Add `backend/.env.example`; `config.js` validates required env vars (incl. bcrypt hash format and PORT) **before** opening the DB or creating `uploads/`; `PORT`, `DATABASE_PATH`, `UPLOADS_DIR` from env with unchanged defaults; `.env` always loaded from `backend/`. _Verified by `config.test.js` and by starting the server with missing, invalid and valid settings._
+- [x] Make `server.js` testable: exports `{ app, db }` and only listens when run directly. Routes and business logic are unchanged.
+- [x] Replace mock `requests.test.js` with `server.test.js`: 20 tests against the real app (catalog, setup requests, admin auth on all 11 admin routes, product create/edit/hide/restore, add-ons, customer auth, checkout idempotency, overselling, rewards, order status). Each run uses a temp DB and uploads folder.
 
 ### Phase 2 — Correctness fixes
 - [ ] Single API base-URL helper used by every component (dev proxy and production)
