@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
   Search, ShoppingBag, User, Menu, X, ArrowRight,
-  Flower2, Gift, Leaf, Heart, Instagram, Facebook
+  Flower2, Gift, Leaf, Instagram, Facebook
 } from 'lucide-react'
 import floralHavenLogo from './assets/logo-image-for-website.png'
 import Admin from "./Admin";
@@ -12,6 +12,14 @@ import CustomerAccount from "./CustomerAccount";
 import { IMAGES } from "./imageCatalog";
 import { apiUrl, createCheckoutId, resolveProductImage } from "./api";
 import { todayLocal } from "./dates";
+import {
+  AboutSection,
+  ContactSection,
+  CustomOrderSection,
+  FaqSection,
+  GallerySection,
+  Placeholder
+} from "./PlaceholderSections";
 import { decorSetups, eventSetups } from "./setupCatalog";
 import SetupRequestForm from "./SetupRequestForm";
 
@@ -592,7 +600,7 @@ function App() {
   return (
     <div className="site-shell">
       <div className="announcement">
-        Complimentary local delivery on orders over $95
+        Choose your delivery date at checkout
       </div>
 
       <header className="header">
@@ -758,10 +766,6 @@ function App() {
                     <span>Subtotal</span>
                     <strong>${subtotal.toFixed(2)}</strong>
                   </div>
-
-                  <p className="cart-note">
-                    Delivery and taxes are calculated at checkout.
-                  </p>
 
                   <button
                     className="checkout-button"
@@ -1183,6 +1187,8 @@ function App() {
           </div>
         </section>
 
+        <CustomOrderSection />
+
         <section className="occasion-links">
           {[
             ['Wrapped Bouquets', 'Fresh, easy, effortless'],
@@ -1220,35 +1226,54 @@ function App() {
           </div>
         </section>
 
+        <GallerySection />
+
         <section className="testimonials-section section" id="testimonials">
-          <SectionHeading kicker="Testimonials" title="Testimonials" copy="Placeholder reviews will be added when verified customer reviews are supplied." />
-          <div className="testimonial-card"><p>Verified customer reviews coming soon.</p></div>
+          <SectionHeading kicker="Testimonials" title="Testimonials" />
+          {/* PLACEHOLDER: verified customer reviews only */}
+          <Placeholder className="placeholder-wide">
+            <p>Verified customer reviews will appear here. No reviews have been added yet.</p>
+          </Placeholder>
         </section>
 
-        <section className="newsletter" id="about">
+        <FaqSection />
+
+        <AboutSection />
+
+        <section className="newsletter" id="newsletter">
           <div>
             <p className="eyebrow">Stay in bloom</p>
             <h2>Seasonal flowers, studio notes & first looks.</h2>
           </div>
 
-          <form
-            className="newsletter-form"
-            onSubmit={(e) => e.preventDefault()}
-          >
-            <input
-              type="email"
-              placeholder="Email address"
-              aria-label="Email address"
-            />
+          <div className="newsletter-signup">
+            {/* PLACEHOLDER: sign-up is disabled until a mailing service is chosen */}
+            <form
+              className="newsletter-form"
+              onSubmit={(e) => e.preventDefault()}
+              aria-describedby="newsletter-status"
+            >
+              <input
+                type="email"
+                placeholder="Email address"
+                aria-label="Email address"
+                disabled
+              />
 
-            <button type="submit" aria-label="Subscribe">
-              <ArrowRight size={20} />
-            </button>
-          </form>
+              <button type="submit" aria-label="Subscribe" disabled>
+                <ArrowRight size={20} />
+              </button>
+            </form>
+            <Placeholder as="p" className="placeholder-inline">
+              <span id="newsletter-status">Newsletter sign-up isn't connected yet.</span>
+            </Placeholder>
+          </div>
         </section>
+
+        <ContactSection />
       </main>
 
-      <footer className="footer" id="contact">
+      <footer className="footer">
         <div className="footer-brand">
           <img
             src={floralHavenLogo}
@@ -1265,18 +1290,15 @@ function App() {
           <a href="#contact">Contact</a>
         </div>
 
-        <div className="socials">
-          <a href="#" aria-label="Instagram">
+        {/* PLACEHOLDER: social links from the owner; icons are not links until then */}
+        <div className="socials" data-placeholder="true">
+          <span className="social-placeholder" role="img" aria-label="Instagram (link not provided yet)" title="Instagram link not provided yet">
             <Instagram size={18} />
-          </a>
+          </span>
 
-          <a href="#" aria-label="Facebook">
+          <span className="social-placeholder" role="img" aria-label="Facebook (link not provided yet)" title="Facebook link not provided yet">
             <Facebook size={18} />
-          </a>
-
-          <a href="#" aria-label="Favorites">
-            <Heart size={18} />
-          </a>
+          </span>
         </div>
 
         <p className="copyright">
@@ -1311,7 +1333,7 @@ function SetupGallery({ title, setups, selectedSetup }) {
   const selected = selectedSetup || null;
   return (
     <div className="site-shell">
-      <div className="announcement">Complimentary local delivery on orders over $95</div>
+      <div className="announcement">Choose your delivery date at checkout</div>
       <header className="header">
         <a href="#top" className="brand-logo-link" aria-label="Floral Haven home"><img src={floralHavenLogo} alt="Floral Haven" className="brand-logo-image" /></a>
         <nav className="desktop-nav" aria-label="Main navigation"><a href="#shop">Shop Flowers</a><a href="#events-rentals">Events &amp; Rentals</a><a href="#contact">Contact Us</a></nav>

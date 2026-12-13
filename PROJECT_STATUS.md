@@ -159,13 +159,63 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done and tested
 - Limits to know: rate limits reset when the server restarts and are per process; behind a hosting proxy `TRUST_PROXY=1` is required or all visitors share one limit.
 
 ### Phase 4 — Missing features (need client input)
-- [ ] Delivery fee and tax rules (free over $95?)
-- [ ] Payment provider
-- [ ] Content: FAQ, Gallery, Custom Order, Our Story, social links, real photos, testimonials
+- [x] Pushed `dev/project-completion` to GitHub as a backup (2026-12-12). `main` untouched, no deploy (the deploy workflow runs only on `main` or by hand).
+- [x] Delivery and tax promises removed until the owner supplies real numbers: the "Complimentary local delivery on orders over $95" banner (×2) and the cart note "Delivery and taxes are calculated at checkout". No fees or taxes are charged; nothing was calculating them.
+- [x] Placeholder sections, all marked with the shared `<Placeholder>` component (`src/PlaceholderSections.jsx`, search for `PLACEHOLDER`):
+  - Custom Order (`#custom-order`), Gallery (`#gallery`, empty labelled frames, no stock photos), FAQ (`#faq`), Our Story (`#about`), Contact (`#contact`: address, phone, email, hours "to be provided").
+  - FAQ answers are placeholders except rewards, which describes what the code does (1 point per whole dollar while signed in; 500 → $5, 1,000 → $15).
+  - Testimonials: placeholder marker, no reviews.
+  - Newsletter: form disabled and labelled "not connected yet" (it never saved anything). Its anchor is now `#newsletter`, so "Our Story"/"About" no longer land on it.
+  - Social icons are no longer `#` links; "Favorites" heart removed (no such feature).
+  - Linked sections get `scroll-margin-top` so the sticky header no longer covers their headings.
+  - Verified in headless Chrome (desktop and 390 px mobile): every nav/footer link resolves, no bare `#` links, no horizontal overflow, no console errors.
+- [ ] Owner content to replace each placeholder (copy, photos, real reviews, contact details, social URLs)
+- [ ] Owner decision: the "Subscriptions — A little joy, on repeat" occasion tile links to the shop, but there is no subscription service
+- [ ] Delivery fee and tax rules — waiting on the owner's numbers
+- [ ] Stripe payments in test mode — plan below, not started
+- [ ] Production hosting for the backend — comparison below, waiting on a decision
 - [ ] Newsletter storage or provider
-- [ ] Shop and customer notifications
+- [ ] Shop and customer notifications (email on new order / request)
 - [ ] Setup-request status workflow in admin
 - [ ] Password reset / profile edit
-- [ ] Production hosting for the backend and `VITE_API_URL` in the deploy workflow
+- [ ] Assign real categories to products (all seeded products are "Flowers")
 - [ ] Update README and meta description
 - [ ] Compress the 881 kB logo image
+
+## 6. Stripe plan (test mode)
+
+**Approach: Stripe Checkout (hosted payment page).** Card details never touch this site, which keeps PCI scope minimal and avoids building a card form.
+
+1. `POST /api/orders` keeps its current server-side pricing, stock check and idempotency, but saves the order as **Awaiting Payment**, reserves stock and holds any redeemed points.
+2. The server creates a Checkout Session from the **server-verified** line items (amounts in cents), with the order id in metadata, a 30-minute expiry and success/cancel URLs back to the site. The browser is redirected to Stripe.
+3. A new `POST /api/stripe/webhook` route (raw body, signature checked with `STRIPE_WEBHOOK_SECRET`) handles:
+   - `checkout.session.completed` → order **Paid** (shows as New in admin), points earned.
+   - `checkout.session.expired` → order **Cancelled**, stock and redeemed points released.
+   - Each Stripe event id is stored so duplicate deliveries are ignored.
+4. The success page shows "payment received" only once the webhook has marked the order paid (the page polls the order), never just because the browser came back.
+5. Admin shows a payment-status column; unpaid orders are hidden from the active list by default.
+
+**Safety:** `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` live only in `backend/.env` / the host's secret settings. Startup validation refuses an `sk_live_` key unless `STRIPE_ALLOW_LIVE=true` is set deliberately.
+
+**Testing:** a fake Stripe client is injected in unit tests. Webhook signatures are tested with Stripe's test-header helper. Locally, `stripe listen --forward-to localhost:5000/api/stripe/webhook` with test cards: 4242 4242 4242 4242 succeeds, 4000 0000 0000 9995 is declined, 4000 0025 0000 3155 requires 3-D Secure.
+
+**Needed from the owner:** a Stripe account (test keys only for now), the currency (the site shows `$` but doesn't say USD or CAD), and whether pay-on-delivery or invoicing should remain as an option. Delivery fees and tax can be added to the session later (Stripe Tax or fixed amounts) once the owner gives the numbers.
+
+## 7. Backend hosting comparison (prices checked 2026-12-12)
+
+The frontend stays on GitHub Pages. The backend needs **one always-on Node process with a persistent disk** holding both `orders.db` and `uploads/`. Since Phase 1, that's just `DATABASE_PATH` and `UPLOADS_DIR` pointing at the mount path. Production also needs `CORS_ORIGINS=https://ddenstar.github.io`, `TRUST_PROXY=1` and `VITE_API_URL` set in the deploy workflow.
+
+| Option | Approx. monthly cost | How data persists | Backups | Upkeep |
+|---|---|---|---|---|
+| **Render** — Starter web service + 1 GB disk | $7 + $0.25 ≈ **$7.25** | Disk at a mount path; everything else is wiped on each deploy | Automatic daily disk snapshot, kept 7 days; whole-disk restore only | Lowest: GitHub auto-deploy, HTTPS and dashboard included. A few seconds of downtime per deploy; one instance only |
+| **Railway** — Hobby + 1 GB volume | $5 plan includes $5 usage; a 0.5 GB service is about $5 RAM + CPU, so roughly **$5–8** | Volume at a mount path | Manual and automated backups supported; docs don't say which plans include them (unconfirmed) | Low. Brief downtime per deploy; no replicas with volumes |
+| **Fly.io** — shared-cpu-1x 512 MB + 1 GB volume | $3.69 + $0.15 ≈ **$4** (may be covered by the $5/month allowance once a card is added) | Volume pinned to one machine in one region | Automatic daily snapshots kept 5 days; first 10 GB free | Medium: CLI, Dockerfile, `fly.toml`; volume tied to a single machine |
+| **VPS** — DigitalOcean 1 GB droplet (or Hetzner from €5.49) | $6 + $1.20 weekly backups ≈ **$7.20** | Ordinary server disk | Weekly whole-server backup (20 % surcharge) | Highest: OS updates, firewall, HTTPS (e.g. Caddy), process manager and security are all on you |
+
+**Not suitable:** Render's free tier (no disk, sleeps when idle), Vercel or Netlify functions, Heroku — none keep files between restarts, so orders and uploads would be lost.
+
+**On every option:** add an app-level nightly SQLite backup (better-sqlite3's `db.backup()` to a dated file on the disk, plus an off-site copy). A whole-disk snapshot taken mid-write can restore a database in a damaged state, and Render's docs warn against relying on disk snapshots for databases.
+
+**Recommendation: Render (≈ $7.25/month).** It is the easiest for a small shop to keep running: deploys from the GitHub branch, HTTPS and secret settings are in the dashboard, and there are automatic daily snapshots. Fly.io is the cheaper choice if saving about $3/month matters more than ease of upkeep.
+
+Sources: render.com/pricing, render.com/docs/disks, railway.com/pricing, docs.railway.com/reference/volumes, docs.fly.io/about/pricing, digitalocean.com/pricing/droplets, hetzner.com/cloud.
