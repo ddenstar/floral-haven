@@ -767,8 +767,9 @@ app.post(
       });
     }
 
-    const imageUrl =
-      `http://localhost:${PORT}/uploads/${req.file.filename}`;
+    // Stored relative to the backend so it works on any host; the frontend
+    // resolves it against the API origin (see aurelia-floral-react/src/api.js).
+    const imageUrl = `/uploads/${req.file.filename}`;
 
     res.status(201).json({
       message: "Image uploaded successfully.",

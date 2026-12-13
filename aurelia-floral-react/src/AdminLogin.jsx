@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiUrl } from "./api";
 
 function AdminLogin({ onLogin }) {
   const [username, setUsername] = useState("");
@@ -14,7 +15,7 @@ function AdminLogin({ onLogin }) {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/admin/login",
+        apiUrl("/api/admin/login"),
         {
           method: "POST",
           headers: {

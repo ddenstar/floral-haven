@@ -170,6 +170,25 @@ describe("admin products and add-ons", () => {
     assert.ok((await ctx.request("GET", "/api/products")).body.some((product) => product.id === id));
   });
 
+  test("uploads return a host-independent /uploads path that is then served", async () => {
+    const token = await ctx.adminToken();
+    // Smallest valid PNG (1x1 transparent pixel).
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64"
+    );
+    const form = new FormData();
+    form.append("image", new Blob([png], { type: "image/png" }), "pixel.png");
+    const res = await ctx.request("POST", "/api/admin/upload", { token, body: form });
+    assert.equal(res.status, 201);
+    assert.match(res.body.imageUrl, /^\/uploads\/[^/]+\.png$/);
+    assert.ok(!res.body.imageUrl.includes("localhost"));
+
+    const served = await fetch(ctx.baseUrl + res.body.imageUrl);
+    assert.equal(served.status, 200);
+    assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);
+  });
+
   test("rejects products without a name or numeric price", async () => {
     const token = await ctx.adminToken();
     for (const body of [{ price: 10 }, { name: "No price" }, { name: "String price", price: "10" }]) {

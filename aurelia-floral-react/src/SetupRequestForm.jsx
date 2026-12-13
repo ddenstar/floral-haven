@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { apiUrl } from "./api";
 
 export default function SetupRequestForm({ setup, onComplete }) {
   const [form, setForm] = useState({ name: "", contact: "", date: "", location: "", budget: "", notes: "" });
@@ -18,7 +17,7 @@ export default function SetupRequestForm({ setup, onComplete }) {
     }
     setBusy(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/setup-requests`, {
+      const response = await fetch(apiUrl("/api/setup-requests"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requestType: setup.type, setupId: setup.id, setupTitle: setup.title, setupImage: setup.image, customerName: form.name, contact: form.contact, eventDate: form.date, location: form.location, budget: form.budget, notes: form.notes })
       });
