@@ -3,7 +3,7 @@ import {
   Search, ShoppingBag, User, Menu, X, ArrowRight,
   Flower2, Gift, Leaf, Instagram, Facebook
 } from 'lucide-react'
-import floralHavenLogo from './assets/logo-image-for-website.png'
+import floralHavenLogo from './assets/logo-image-for-website.webp'
 import Admin from "./Admin";
 import AdminLogin from "./AdminLogin";
 import ProductDetails from "./ProductDetails";
