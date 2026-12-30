@@ -26,7 +26,7 @@ if (require.main === module) {
   const problems = validateEnv();
 
   if (problems.length > 0) {
-    console.error("Floral Haven backend cannot start. Fix backend/.env (see .env.example):");
+    console.error("Floral Haven backend cannot start. Fix backend/.env or the host's variables (see .env.example):");
     for (const problem of problems) console.error(`  - ${problem}`);
     process.exit(1);
   }
