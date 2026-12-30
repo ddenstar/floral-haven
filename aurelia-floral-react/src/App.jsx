@@ -234,9 +234,11 @@ function App() {
     (product) => product.id === selectedProductId
   );
 
-  // Signed-in customers on #login go to their account; signed-out customers on #account go to login.
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+
+  // Signed-in customers on #login go to their account, or back to an open checkout; signed-out customers on #account go to login.
   const loginRedirect =
-    isCustomerLoginPage && customerToken ? "account"
+    isCustomerLoginPage && customerToken ? (checkoutOpen ? "top" : "account")
       : isCustomerAccountPage && !customerToken ? "login"
         : "";
 
@@ -304,7 +306,6 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [cartItems, setCartItems] = useState([])
   const [cartOpen, setCartOpen] = useState(false)
-  const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const checkoutBusy = useRef(false);
   const checkoutAttempt = useRef(null);
@@ -552,8 +553,7 @@ function App() {
           onLogin={(token) => {
             setCustomerToken(token);
             setSignInExpired(false);
-            // Someone who came from checkout goes back to it.
-            window.location.hash = checkoutOpen ? "" : "account";
+            window.location.hash = checkoutOpen ? "top" : "account";
           }}
         />
       );
