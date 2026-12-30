@@ -422,7 +422,8 @@ function requireCustomer(req, res, next) {
   }
 }
 
-// Middleware that optionally authenticates a customer (does not require it)
+// Middleware that optionally authenticates a customer (does not require it).
+// An expired or invalid sign-in is refused, so an order never silently becomes a guest order.
 function optionalCustomer(req, res, next) {
   const authorization = req.headers.authorization || "";
 
@@ -445,7 +446,9 @@ function optionalCustomer(req, res, next) {
       req.customer = null;
     }
   } catch (error) {
-    req.customer = null;
+    return res.status(401).json({
+      message: "Your sign-in has expired. Please sign in again."
+    });
   }
 
   next();
@@ -492,7 +495,7 @@ app.post("/api/setup-requests", setupRequestLimiter.middleware, (req, res) => {
     return res.status(400).json({ message: "Request type, an approved setup, name, contact, a valid event date (YYYY-MM-DD), and location are required." });
   }
   if (!isUpcomingDate(eventDate)) {
-    return res.status(400).json({ message: "Please choose an event date from today onward." });
+    return res.status(400).json({ message: "Please choose an event date from today onward, within the next two years." });
   }
 
   const budget = cleanText(body.budget, LIMITS.budget, { required: false });
@@ -918,9 +921,15 @@ app.post("/api/customers/register", registerLimiter.middleware, async (req, res)
     });
   }
 
-  if (typeof password !== "string" || password.length < 8 || password.length > LIMITS.password) {
+  if (typeof password !== "string" || password.length < 8) {
     return res.status(400).json({
       message: "Password must be at least 8 characters."
+    });
+  }
+
+  if (password.length > LIMITS.password) {
+    return res.status(400).json({
+      message: `Password must be ${LIMITS.password} characters or fewer.`
     });
   }
 

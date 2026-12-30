@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { apiUrl } from "./api";
 
-function CustomerLogin({ onLogin }) {
+function CustomerLogin({ onLogin, notice = "" }) {
   const [mode, setMode] = useState("login");
 
   const [form, setForm] = useState({
@@ -81,25 +81,27 @@ function CustomerLogin({ onLogin }) {
             : "Create an account to earn rewards and track your orders."}
         </p>
 
-        {error && (
-          <div className="customer-login-error">
-            {error}
+        {(error || notice) && (
+          <div className="customer-login-error" role="alert">
+            {error || notice}
           </div>
         )}
 
         <form onSubmit={handleSubmit}>
           {mode === "register" && (
             <>
-              <label>Full Name</label>
+              <label htmlFor="customer-name">Full Name</label>
               <input
+                id="customer-name"
                 name="name"
                 value={form.name}
                 onChange={updateField}
                 required
               />
 
-              <label>Phone</label>
+              <label htmlFor="customer-phone">Phone</label>
               <input
+                id="customer-phone"
                 name="phone"
                 value={form.phone}
                 onChange={updateField}
@@ -107,8 +109,9 @@ function CustomerLogin({ onLogin }) {
             </>
           )}
 
-          <label>Email</label>
+          <label htmlFor="customer-email">Email</label>
           <input
+            id="customer-email"
             type="email"
             name="email"
             autoComplete="email"
@@ -118,8 +121,9 @@ function CustomerLogin({ onLogin }) {
             required
           />
 
-          <label>Password</label>
+          <label htmlFor="customer-password">Password</label>
           <input
+            id="customer-password"
             type="password"
             name="password"
             autoComplete={mode === "login" ? "current-password" : "new-password"}

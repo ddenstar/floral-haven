@@ -70,9 +70,10 @@ function AdminLogin({ onLogin }) {
           </div>
         )}
 
-        <label>Username</label>
+        <label htmlFor="admin-username">Username</label>
 
         <input
+          id="admin-username"
           type="text"
           value={username}
           onChange={(event) =>
@@ -81,9 +82,10 @@ function AdminLogin({ onLogin }) {
           required
         />
 
-        <label>Password</label>
+        <label htmlFor="admin-password">Password</label>
 
         <input
+          id="admin-password"
           type="password"
           value={password}
           onChange={(event) =>

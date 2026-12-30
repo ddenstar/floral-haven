@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   Search, ShoppingBag, User, Menu, X, ArrowRight,
   Flower2, Gift, Leaf, Instagram, Facebook
 } from 'lucide-react'
-import floralHavenLogo from './assets/logo-image-for-website.png'
+import floralHavenLogo from './assets/logo-image-for-website.webp'
 import Admin from "./Admin";
 import AdminLogin from "./AdminLogin";
 import ProductDetails from "./ProductDetails";
@@ -12,6 +12,7 @@ import CustomerAccount from "./CustomerAccount";
 import { IMAGES } from "./imageCatalog";
 import { apiUrl, createCheckoutId, resolveProductImage } from "./api";
 import { todayLocal } from "./dates";
+import { formatMoney } from "./orderTotals";
 import {
   AboutSection,
   ContactSection,
@@ -78,6 +79,14 @@ function App() {
     localStorage.getItem("floralCustomerToken") || ""
   );
 
+  // The saved token stays in localStorage until the customer signs in again or
+  // chooses to continue as a guest, so the warning also survives a reload.
+  const [signInExpired, setSignInExpired] = useState(false);
+  const expireSignIn = () => {
+    setCustomerToken("");
+    setSignInExpired(true);
+  };
+
   const [customerPoints, setCustomerPoints] = useState(0);
   const [rewardPoints, setRewardPoints] = useState(0);
   const [addOns, setAddOns] = useState([]);
@@ -143,8 +152,13 @@ function App() {
     return () => controller.abort();
   }, []);
 
+  // Where the visitor was on each history entry, so Back and Forward can return there.
+  const historyEntry = useRef(null);
+  const scrollPositions = useRef(new Map());
+
   useEffect(() => {
     const handleHashChange = () => {
+      scrollPositions.current.set(historyEntry.current, window.scrollY);
       setCurrentHash(window.location.hash);
     };
 
@@ -162,6 +176,8 @@ function App() {
       return;
     }
 
+    let ignore = false;
+
     const loadCustomerRewards = async () => {
       try {
         const response = await fetch(
@@ -173,17 +189,26 @@ function App() {
           }
         );
 
+        if (ignore) return;
+
+        if (response.status === 401 || response.status === 403) {
+          expireSignIn();
+          return;
+        }
+
         if (!response.ok) return;
 
         const data = await response.json();
 
-        setCustomerPoints(data.points || 0);
+        if (!ignore) setCustomerPoints(data.points || 0);
       } catch (error) {
         console.error("Rewards error:", error);
       }
     };
 
     loadCustomerRewards();
+
+    return () => { ignore = true; };
   }, [customerToken]);
 
   const isAdminPage = currentHash === "#admin";
@@ -209,9 +234,11 @@ function App() {
     (product) => product.id === selectedProductId
   );
 
-  // Signed-in customers on #login go to their account; signed-out customers on #account go to login.
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+
+  // Signed-in customers on #login go to their account, or back to an open checkout; signed-out customers on #account go to login.
   const loginRedirect =
-    isCustomerLoginPage && customerToken ? "account"
+    isCustomerLoginPage && customerToken ? (checkoutOpen ? "top" : "account")
       : isCustomerAccountPage && !customerToken ? "login"
         : "";
 
@@ -219,13 +246,86 @@ function App() {
     if (loginRedirect) window.location.hash = loginRedirect;
   }, [loginRedirect]);
 
+  // Which screen is showing. Links between sections of the home page keep the same key.
+  const pageKey = isAdminPage ? "admin"
+    : setupPageMatch ? `${setupPageMatch[1]}/${requestSetup?.id || ""}`
+      : selectedProductId ? `product/${selectedProductId}`
+        : isCustomerLoginPage || isCustomerAccountPage ? currentHash
+          : "home";
+  const keepAligned = useRef(false);
+
+  // Show a newly opened page from its top, or from the section or form its link names.
+  const scrollToTarget = () => {
+    const target = requestSetup ? document.querySelector(".setup-request-form")
+      : pageKey === "home" && currentHash !== "#top" ? document.getElementById(currentHash.slice(1))
+        : null;
+
+    if (target) target.scrollIntoView({ behavior: "instant", block: "start" });
+    else window.scrollTo({ top: 0, behavior: "instant" });
+    keepAligned.current = Boolean(target);
+  };
+
+  useLayoutEffect(() => {
+    const visitedEntry = window.history.state?.entry;
+
+    if (!visitedEntry) {
+      scrollToTarget();
+    } else if (scrollPositions.current.has(visitedEntry)) {
+      keepAligned.current = false;
+      window.scrollTo({ top: scrollPositions.current.get(visitedEntry), behavior: "instant" });
+    }
+    // Otherwise this is a reload, and the browser restores the position itself.
+  }, [pageKey]);
+
+  useEffect(() => {
+    if (!window.history.state?.entry) {
+      window.history.replaceState({ entry: `${Date.now()}-${Math.random()}` }, "");
+    }
+    historyEntry.current = window.history.state.entry;
+  }, [currentHash]);
+
+  // Late products and images can move the section. Line it up again until the visitor does something.
+  useEffect(() => {
+    const realign = () => {
+      if (keepAligned.current) scrollToTarget();
+    };
+    const stop = () => {
+      keepAligned.current = false;
+    };
+    const visitorActions = ["wheel", "touchstart", "pointerdown", "keydown"];
+
+    realign();
+    // Image load events reach the document in the capture phase only.
+    document.addEventListener("load", realign, true);
+    visitorActions.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    return () => {
+      document.removeEventListener("load", realign, true);
+      visitorActions.forEach((name) => window.removeEventListener(name, stop));
+    };
+  }, [productsStatus, pageKey, currentHash]);
+
   const [menuOpen, setMenuOpen] = useState(false)
   const [cartItems, setCartItems] = useState([])
   const [cartOpen, setCartOpen] = useState(false)
-  const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const checkoutBusy = useRef(false);
   const checkoutAttempt = useRef(null);
+
+  // Escape closes the menu or bag and returns focus to the button that opened it.
+  useEffect(() => {
+    if (!menuOpen && !cartOpen) return;
+    const opener = document.activeElement;
+
+    const handleEscape = (event) => {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      setCartOpen(false);
+      opener?.focus?.({ preventScroll: true });
+    };
+
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [menuOpen, cartOpen]);
 
   const [adminToken, setAdminToken] = useState(
     localStorage.getItem("floralAdminToken") || ""
@@ -436,11 +536,11 @@ function App() {
         product={selectedProduct}
         addOns={addOns}
         onBack={() => {
-          window.location.hash = "";
+          window.location.hash = "shop";
         }}
         onAddToCart={(product, quantity, addOnIds) => {
           addToCart(product, quantity, addOnIds);
-          window.location.hash = "";
+          window.location.hash = "shop";
           setCartOpen(true);
         }}
       />
@@ -450,9 +550,11 @@ function App() {
     if (isCustomerLoginPage && !customerToken) {
       return (
         <CustomerLogin
+          notice={signInExpired ? "Your sign-in has expired. Please sign in again." : ""}
           onLogin={(token) => {
             setCustomerToken(token);
-            window.location.hash = "account";
+            setSignInExpired(false);
+            window.location.hash = checkoutOpen ? "top" : "account";
           }}
         />
       );
@@ -466,6 +568,7 @@ function App() {
       return (
         <CustomerAccount
           token={customerToken}
+          onExpired={expireSignIn}
           onLogout={() => {
             localStorage.removeItem(
               "floralCustomerToken"
@@ -496,6 +599,11 @@ function App() {
     if (checkoutBusy.current) return;
     if (cartItems.length === 0) {
       alert("Your cart is empty.");
+      return;
+    }
+
+    if (signInExpired) {
+      alert("Your sign-in has expired. Sign in again, or choose Continue as guest, then place your order.");
       return;
     }
 
@@ -541,6 +649,12 @@ function App() {
       });
 
       const data = await response.json();
+
+      if (response.status === 401 && customerToken) {
+        expireSignIn();
+        alert("Your sign-in has expired, so your order was not placed. Sign in again, or choose Continue as guest.");
+        return;
+      }
 
       if (!response.ok) {
         alert(data.message);
@@ -837,9 +951,10 @@ function App() {
               onChange={handleCustomerChange}
             />
 
-            <label>Delivery Date</label>
+            <label htmlFor="checkout-delivery-date">Delivery Date</label>
 
             <input
+              id="checkout-delivery-date"
               type="date"
               name="deliveryDate"
               min={todayLocal()}
@@ -847,15 +962,48 @@ function App() {
               onChange={handleCustomerChange}
             />
 
-            <label>Message for the recipient</label>
+            <label htmlFor="checkout-message">Message for the recipient</label>
 
             <textarea
+              id="checkout-message"
               name="message"
               placeholder="Write a card message or special instructions..."
               value={customer.message}
               onChange={handleCustomerChange}
               maxLength={300}
             />
+
+            {signInExpired && (
+              <div className="checkout-expired" role="alert">
+                <p>
+                  Your sign-in has expired. Sign in again to use your points and
+                  earn points on this order.
+                </p>
+
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="button button-dark"
+                    onClick={() => {
+                      window.location.hash = "login";
+                    }}
+                  >
+                    Sign in again
+                  </button>
+
+                  <button
+                    type="button"
+                    className="button checkout-guest-button"
+                    onClick={() => {
+                      localStorage.removeItem("floralCustomerToken");
+                      setSignInExpired(false);
+                    }}
+                  >
+                    Continue as guest
+                  </button>
+                </div>
+              </div>
+            )}
 
             {customerToken && (
               <div className="checkout-rewards">
@@ -1146,11 +1294,11 @@ function App() {
 
                 <div className="product-info">
                   <div>
-                    <h3>{product.name}</h3>
+                    <h3><a href={`#product/${product.id}`}>{product.name}</a></h3>
                     <p>Seasonal florist arrangement</p>
                   </div>
 
-                  <span>${product.price}</span>
+                  <span>{formatMoney(product.price)}</span>
                 </div>
               </article>
             ))}
@@ -1331,6 +1479,27 @@ function SectionHeading({ kicker, title, copy }) {
 
 function SetupGallery({ title, setups, selectedSetup }) {
   const selected = selectedSetup || null;
+  const requestSaved = useRef(false);
+  const [formKey, setFormKey] = useState(0);
+  const [requestClicks, setRequestClicks] = useState(0);
+
+  // Once a request is saved, choosing a setup starts a new, empty form.
+  // An unsent form keeps what the visitor typed.
+  const startNewRequest = () => {
+    if (!requestSaved.current) return;
+    requestSaved.current = false;
+    setFormKey((key) => key + 1);
+  };
+
+  useLayoutEffect(startNewRequest, [selected?.id]);
+
+  // Choosing the setup that is already open does not change the address, so show its form here.
+  useLayoutEffect(() => {
+    if (requestClicks) {
+      document.querySelector(".setup-request-form")?.scrollIntoView({ behavior: "instant", block: "start" });
+    }
+  }, [requestClicks]);
+
   return (
     <div className="site-shell">
       <div className="announcement">Choose your delivery date at checkout</div>
@@ -1341,8 +1510,8 @@ function SetupGallery({ title, setups, selectedSetup }) {
       <main id="top" className="setup-page">
         <a className="text-link" href="#top">← Back to Floral Haven</a>
         <SectionHeading kicker="Floral Haven" title={title} copy="Placeholder examples are shown until real setup photos are supplied." />
-        <div className="setup-grid">{setups.map((setup) => <article className="setup-card" key={setup.id}><img src={setup.image} alt={setup.title} /><div><h3>{setup.title}</h3><p>{setup.details}</p><a className="button button-dark" href={`#${setup.type === "decor" ? "decor" : "events-rentals"}/request/${setup.id}`}>Request this setup</a></div></article>)}</div>
-        {selected && <SetupRequestForm setup={selected} />}
+        <div className="setup-grid">{setups.map((setup) => <article className="setup-card" key={setup.id}><img src={setup.image} alt={setup.title} /><div><h3>{setup.title}</h3><p>{setup.details}</p><a className="button button-dark" href={`#${setup.type === "decor" ? "decor" : "events-rentals"}/request/${setup.id}`} onClick={() => { startNewRequest(); setRequestClicks((clicks) => clicks + 1); }}>Request this setup</a></div></article>)}</div>
+        {selected && <SetupRequestForm key={formKey} setup={selected} onComplete={() => { requestSaved.current = true; }} />}
       </main>
       <footer className="footer" id="contact"><div className="footer-brand"><img src={floralHavenLogo} alt="Floral Haven" className="footer-logo-image" /><p>Modern florals, arranged with feeling.</p></div><p className="copyright">© 2026 Floral Haven. All rights reserved.</p></footer>
     </div>

@@ -41,7 +41,7 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "N/A" : date.toLocaleString();
 }
 
-function CustomerAccount({ token, onLogout }) {
+function CustomerAccount({ token, onLogout, onExpired }) {
   const [customer, setCustomer] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -74,7 +74,7 @@ function CustomerAccount({ token, onLogout }) {
       setOrders(ordersData.filter((order) => order && typeof order === "object" && !Array.isArray(order)));
     } catch (requestError) {
       if (requestError instanceof UnauthorizedError) {
-        onLogout();
+        onExpired();
         return;
       }
 
@@ -87,7 +87,7 @@ function CustomerAccount({ token, onLogout }) {
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [token, onLogout]);
+  }, [token, onExpired]);
 
   useEffect(() => {
     loadAccount();

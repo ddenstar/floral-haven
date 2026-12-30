@@ -1,10 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { IMAGES } from "./imageCatalog";
 import { apiUrl, resolveProductImage } from "./api";
 import { formatMoney, orderTotals } from "./orderTotals";
 
 
 const ORDER_IMAGE_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23eee9e4'/%3E%3Cpath d='M24 68l16-18 10 10 8-9 14 17H24z' fill='%23c9beb6'/%3E%3Ccircle cx='61' cy='34' r='7' fill='%23c9beb6'/%3E%3C/svg%3E";
+
+// Number("") is 0, so an empty stock box has to be caught before it is converted.
+const STOCK_REQUIRED = "Please enter how many are in stock. Enter 0 if it is sold out.";
+const isBlank = (value) => String(value ?? "").trim() === "";
 
 function Admin({ token, onLogout }) {
   const [activeTab, setActiveTab] = useState("orders");
@@ -31,6 +35,7 @@ function Admin({ token, onLogout }) {
     stock: 10
   });
 
+  const imageInputRef = useRef(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -279,6 +284,11 @@ function Admin({ token, onLogout }) {
       return;
     }
 
+    if (isBlank(newProduct.stock)) {
+      alert(STOCK_REQUIRED);
+      return;
+    }
+
     if (!selectedImage) {
       alert("Please choose a product image.");
       return;
@@ -346,6 +356,8 @@ function Admin({ token, onLogout }) {
 
       setSelectedImage(null);
       setImagePreview("");
+      // Also clear the file box, so it does not keep showing the last image's name.
+      if (imageInputRef.current) imageInputRef.current.value = "";
 
       await loadProducts();
 
@@ -382,6 +394,11 @@ function Admin({ token, onLogout }) {
   // -------------------------
 
   const saveProduct = async (productId) => {
+    if (isBlank(editProduct.stock)) {
+      alert(STOCK_REQUIRED);
+      return;
+    }
+
     try {
       const response = await fetch(
         apiUrl(`/api/admin/products/${productId}`),
@@ -753,6 +770,7 @@ function Admin({ token, onLogout }) {
               <label>Product Image</label>
 
               <input
+                ref={imageInputRef}
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={handleImageSelect}

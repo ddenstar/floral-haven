@@ -1,19 +1,25 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { todayLocal } from "./dates";
 import { apiUrl } from "./api";
 
 export default function SetupRequestForm({ setup, onComplete }) {
   const [form, setForm] = useState({ name: "", contact: "", date: "", location: "", budget: "", notes: "" });
-  const [error, setError] = useState("");
+  // An object, so the same message sent twice still scrolls into view twice.
+  const [error, setError] = useState(null);
+  const errorRef = useRef(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (error) errorRef.current.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   const submit = async (event) => {
     event.preventDefault();
-    setError("");
+    setError(null);
     if (!form.name.trim() || !form.contact.trim() || !form.date || !form.location.trim()) {
-      setError("Please provide your name, contact information, event date, and location.");
+      setError({ message: "Please provide your name, contact information, event date, and location." });
       return;
     }
     setBusy(true);
@@ -26,7 +32,7 @@ export default function SetupRequestForm({ setup, onComplete }) {
       if (!response.ok) throw new Error(data.message || "Unable to save your request.");
       setSaved(true);
       onComplete?.(data.request);
-    } catch (submissionError) { setError(submissionError.message); } finally { setBusy(false); }
+    } catch (submissionError) { setError({ message: submissionError.message }); } finally { setBusy(false); }
   };
 
   if (saved) return <p className="request-success" role="status">Your request was saved. We will be in touch soon.</p>;
@@ -36,7 +42,7 @@ export default function SetupRequestForm({ setup, onComplete }) {
       <img src={setup.image} alt={`${setup.title} setup`} />
       <p className="request-selected">{setup.type === "decor" ? "Decor" : "Event"} setup selected: {setup.title}</p>
     </div>
-    {error && <p className="request-error" role="alert">{error}</p>}
+    {error && <p className="request-error" role="alert" ref={errorRef}>{error.message}</p>}
     <label htmlFor="setup-request-name">Your name</label>
     <input id="setup-request-name" name="name" placeholder="Your name" value={form.name} onChange={update} required />
     <label htmlFor="setup-request-contact">Email or phone</label>

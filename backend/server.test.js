@@ -114,6 +114,12 @@ describe("setup requests (real endpoint)", () => {
     assert.equal((await ctx.request("POST", "/api/setup-requests", { body: validSetupRequest() })).status, 201);
   });
 
+  test("event dates too far ahead explain the two-year limit", async () => {
+    const res = await ctx.request("POST", "/api/setup-requests", { body: { ...validSetupRequest(), eventDate: futureDate(900) } });
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /two years/);
+  });
+
   test("rejects an empty or whitespace-only customer name", async () => {
     for (const customerName of ["", "   "]) {
       const res = await ctx.request("POST", "/api/setup-requests", { body: { ...validSetupRequest(), customerName } });
@@ -306,6 +312,20 @@ describe("customers, checkout and rewards", () => {
     assert.ok(orders.body.some((order) => order.id === first.body.orderId));
   });
 
+  test("an expired or invalid sign-in is refused, not saved as a guest order", async () => {
+    const jwt = require("jsonwebtoken");
+    const expired = jwt.sign({ id: 1, role: "customer" }, process.env.JWT_SECRET, { expiresIn: -10 });
+    const countOrders = () => ctx.db.prepare("SELECT COUNT(*) AS count FROM orders").get().count;
+    const before = countOrders();
+
+    for (const token of [expired, "not-a-token"]) {
+      const res = await ctx.request("POST", "/api/orders", { token, body: checkoutBody() });
+      assert.equal(res.status, 401);
+      assert.match(res.body.message, /sign in again/i);
+    }
+    assert.equal(countOrders(), before);
+  });
+
   test("rejects incomplete checkout and overselling", async () => {
     let res = await ctx.request("POST", "/api/orders", { body: checkoutBody({ customer: { name: "Only name" } }) });
     assert.equal(res.status, 400);
@@ -472,6 +492,14 @@ describe("security and validation (Phase 3)", () => {
       const res = await ctx.request("POST", "/api/customers/register", { body: { ...base, ...override } });
       assert.equal(res.status, 400, `should reject ${JSON.stringify(override).slice(0, 50)}`);
     }
+  });
+
+  test("a password that is too long says so", async () => {
+    const res = await ctx.request("POST", "/api/customers/register", {
+      body: { name: "Long", email: "long@example.com", password: "x".repeat(250) }
+    });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, "Password must be 200 characters or fewer.");
   });
 
   test("logins handle missing or odd bodies without crashing", async () => {

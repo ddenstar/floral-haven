@@ -720,6 +720,24 @@ button {
   cursor: not-allowed;
 }
 
+.checkout-expired {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid #efcaca;
+  background: #fbe8e8;
+}
+
+.checkout-expired p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.checkout-guest-button {
+  border-color: var(--ink);
+  background: white;
+}
+
 .checkout-pricing {
   margin: 20px 0;
 }
@@ -1890,6 +1908,8 @@ button {
 }
 
 .order-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: #fff;
   border: 1px solid #e4ded5;
   padding: 28px;
@@ -2215,8 +2235,9 @@ button {
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  overflow-y: auto;
   z-index: 9999;
   padding: 20px;
 }
@@ -2226,6 +2247,7 @@ button {
   background: white;
   width: 100%;
   max-width: 520px;
+  margin: auto;
   padding: 40px;
   border-radius: 4px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
@@ -2650,7 +2672,13 @@ button {
 }
 
 /* Keep linked sections clear of the sticky header. */
-main section[id] { scroll-margin-top: 90px; }
+main section[id],
+.setup-request-form,
+.request-error { scroll-margin-top: 90px; }
+
+/* Leaves room for the field's label as well. */
+.setup-request-form input,
+.setup-request-form textarea { scroll-margin-top: 120px; }
 
 /* -------------------------------------------------------------
    Placeholders: content the shop owner still needs to supply.
