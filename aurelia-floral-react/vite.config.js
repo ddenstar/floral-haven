@@ -4,7 +4,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
 
-  base: '/floral-haven/',
+  // GitHub Pages serves the site under /floral-haven/. A host that serves it from
+  // its own address sets SITE_BASE=/ when building.
+  base: process.env.SITE_BASE || '/floral-haven/',
 
   server: {
     host: '0.0.0.0',
