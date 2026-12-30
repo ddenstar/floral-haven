@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { IMAGES } from "./imageCatalog";
 import { apiUrl, resolveProductImage } from "./api";
 import { formatMoney, orderTotals } from "./orderTotals";
@@ -35,6 +35,7 @@ function Admin({ token, onLogout }) {
     stock: 10
   });
 
+  const imageInputRef = useRef(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -355,6 +356,8 @@ function Admin({ token, onLogout }) {
 
       setSelectedImage(null);
       setImagePreview("");
+      // Also clear the file box, so it does not keep showing the last image's name.
+      if (imageInputRef.current) imageInputRef.current.value = "";
 
       await loadProducts();
 
@@ -767,6 +770,7 @@ function Admin({ token, onLogout }) {
               <label>Product Image</label>
 
               <input
+                ref={imageInputRef}
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={handleImageSelect}
