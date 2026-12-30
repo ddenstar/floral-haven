@@ -1393,6 +1393,27 @@ function SectionHeading({ kicker, title, copy }) {
 
 function SetupGallery({ title, setups, selectedSetup }) {
   const selected = selectedSetup || null;
+  const requestSaved = useRef(false);
+  const [formKey, setFormKey] = useState(0);
+  const [requestClicks, setRequestClicks] = useState(0);
+
+  // Once a request is saved, choosing a setup starts a new, empty form.
+  // An unsent form keeps what the visitor typed.
+  const startNewRequest = () => {
+    if (!requestSaved.current) return;
+    requestSaved.current = false;
+    setFormKey((key) => key + 1);
+  };
+
+  useLayoutEffect(startNewRequest, [selected?.id]);
+
+  // Choosing the setup that is already open does not change the address, so show its form here.
+  useLayoutEffect(() => {
+    if (requestClicks) {
+      document.querySelector(".setup-request-form")?.scrollIntoView({ behavior: "instant", block: "start" });
+    }
+  }, [requestClicks]);
+
   return (
     <div className="site-shell">
       <div className="announcement">Choose your delivery date at checkout</div>
@@ -1403,8 +1424,8 @@ function SetupGallery({ title, setups, selectedSetup }) {
       <main id="top" className="setup-page">
         <a className="text-link" href="#top">← Back to Floral Haven</a>
         <SectionHeading kicker="Floral Haven" title={title} copy="Placeholder examples are shown until real setup photos are supplied." />
-        <div className="setup-grid">{setups.map((setup) => <article className="setup-card" key={setup.id}><img src={setup.image} alt={setup.title} /><div><h3>{setup.title}</h3><p>{setup.details}</p><a className="button button-dark" href={`#${setup.type === "decor" ? "decor" : "events-rentals"}/request/${setup.id}`}>Request this setup</a></div></article>)}</div>
-        {selected && <SetupRequestForm setup={selected} />}
+        <div className="setup-grid">{setups.map((setup) => <article className="setup-card" key={setup.id}><img src={setup.image} alt={setup.title} /><div><h3>{setup.title}</h3><p>{setup.details}</p><a className="button button-dark" href={`#${setup.type === "decor" ? "decor" : "events-rentals"}/request/${setup.id}`} onClick={() => { startNewRequest(); setRequestClicks((clicks) => clicks + 1); }}>Request this setup</a></div></article>)}</div>
+        {selected && <SetupRequestForm key={formKey} setup={selected} onComplete={() => { requestSaved.current = true; }} />}
       </main>
       <footer className="footer" id="contact"><div className="footer-brand"><img src={floralHavenLogo} alt="Floral Haven" className="footer-logo-image" /><p>Modern florals, arranged with feeling.</p></div><p className="copyright">© 2026 Floral Haven. All rights reserved.</p></footer>
     </div>
