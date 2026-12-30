@@ -471,7 +471,7 @@ app.post("/api/setup-requests", setupRequestLimiter.middleware, (req, res) => {
     return res.status(400).json({ message: "Request type, an approved setup, name, contact, a valid event date (YYYY-MM-DD), and location are required." });
   }
   if (!isUpcomingDate(eventDate)) {
-    return res.status(400).json({ message: "Please choose an event date from today onward." });
+    return res.status(400).json({ message: "Please choose an event date from today onward, within the next two years." });
   }
 
   const budget = cleanText(body.budget, LIMITS.budget, { required: false });
@@ -897,9 +897,15 @@ app.post("/api/customers/register", registerLimiter.middleware, async (req, res)
     });
   }
 
-  if (typeof password !== "string" || password.length < 8 || password.length > LIMITS.password) {
+  if (typeof password !== "string" || password.length < 8) {
     return res.status(400).json({
       message: "Password must be at least 8 characters."
+    });
+  }
+
+  if (password.length > LIMITS.password) {
+    return res.status(400).json({
+      message: `Password must be ${LIMITS.password} characters or fewer.`
     });
   }
 
