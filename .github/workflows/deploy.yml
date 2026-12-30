@@ -34,8 +34,30 @@ jobs:
         working-directory: aurelia-floral-react
         run: npm ci
 
+      - name: Test website
+        working-directory: aurelia-floral-react
+        run: npm test
+
+      # Repository variable (Settings > Secrets and variables > Actions > Variables).
+      # It is a public address, not a secret. Without it the site cannot take orders.
+      - name: Check the order server
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: |
+          if [ -z "$VITE_API_URL" ]; then
+            echo "::warning::VITE_API_URL is not set. This site will show bouquets but cannot take orders."
+            exit 0
+          fi
+          case "$VITE_API_URL" in
+            https://*) ;;
+            *) echo "::error::VITE_API_URL must start with https://"; exit 1 ;;
+          esac
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 20 "${VITE_API_URL%/}/healthz"
+
       - name: Build website
         working-directory: aurelia-floral-react
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: npm run build
 
       - name: Setup GitHub Pages
