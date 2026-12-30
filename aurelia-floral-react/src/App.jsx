@@ -308,6 +308,22 @@ function App() {
   const checkoutBusy = useRef(false);
   const checkoutAttempt = useRef(null);
 
+  // Escape closes the menu or bag and returns focus to the button that opened it.
+  useEffect(() => {
+    if (!menuOpen && !cartOpen) return;
+    const opener = document.activeElement;
+
+    const handleEscape = (event) => {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      setCartOpen(false);
+      opener?.focus?.({ preventScroll: true });
+    };
+
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [menuOpen, cartOpen]);
+
   const [adminToken, setAdminToken] = useState(
     localStorage.getItem("floralAdminToken") || ""
   );
@@ -1274,7 +1290,7 @@ function App() {
 
                 <div className="product-info">
                   <div>
-                    <h3>{product.name}</h3>
+                    <h3><a href={`#product/${product.id}`}>{product.name}</a></h3>
                     <p>Seasonal florist arrangement</p>
                   </div>
 
