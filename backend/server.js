@@ -451,6 +451,17 @@ function optionalCustomer(req, res, next) {
   next();
 }
 
+// Optionally serve the built website too, so one host and one address run the
+// whole shop. Page files change with each release; files in /assets never do.
+if (config.siteDirectory) {
+  app.use(express.static(config.siteDirectory, {
+    setHeaders: (res, file) => {
+      const permanent = path.relative(config.siteDirectory, file).startsWith(`assets${path.sep}`);
+      res.set("Cache-Control", permanent ? "public, max-age=31536000, immutable" : "no-cache");
+    }
+  }));
+}
+
 app.get("/", (req, res) => {
   res.send("Floral Haven backend is running!");
 });
@@ -1231,7 +1242,8 @@ if (require.main === module) {
       db.close();
       process.exit(0);
     });
-    server.closeIdleConnections();
+    // Browsers hold spare connections open; do not let them delay a restart.
+    setTimeout(() => server.closeAllConnections(), 3 * 1000).unref();
     setTimeout(() => process.exit(1), 20 * 1000).unref();
   };
   process.once("SIGTERM", shutDown);

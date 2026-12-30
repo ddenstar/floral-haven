@@ -13,6 +13,11 @@ async function startTestServer() {
 
   process.env.DATABASE_PATH = path.join(directory, "test.db");
   process.env.UPLOADS_DIR = path.join(directory, "uploads");
+  const site = path.join(directory, "site");
+  fs.mkdirSync(path.join(site, "assets"), { recursive: true });
+  fs.writeFileSync(path.join(site, "index.html"), "<p>shop page</p>");
+  fs.writeFileSync(path.join(site, "assets", "app-1.js"), "1");
+  process.env.SITE_DIR = site;
   process.env.JWT_SECRET = "test-secret-that-is-long-enough-for-validation";
   process.env.ADMIN_USERNAME = ADMIN_USERNAME;
   process.env.ADMIN_PASSWORD_HASH = bcrypt.hashSync(ADMIN_PASSWORD, 4);

@@ -39,6 +39,16 @@ describe("public catalog", () => {
     assert.deepEqual(res.body, { status: "ok" });
   });
 
+  test("serves the built website when SITE_DIR is set, without hiding the API", async () => {
+    const page = await ctx.request("GET", "/");
+    assert.equal(page.text, "<p>shop page</p>");
+    assert.equal(page.headers.get("cache-control"), "no-cache");
+    const asset = await ctx.request("GET", "/assets/app-1.js");
+    assert.match(asset.headers.get("cache-control"), /immutable/);
+    assert.equal((await ctx.request("GET", "/..%2ftest.db")).status >= 400, true);
+    assert.ok(Array.isArray((await ctx.request("GET", "/api/products")).body));
+  });
+
   test("health route responds", async () => {
     const res = await ctx.request("GET", "/");
     assert.equal(res.status, 200);

@@ -11,6 +11,8 @@ function loadConfig(env = process.env) {
     // Relative paths are resolved from the backend folder, not the shell's working directory.
     databasePath: path.resolve(__dirname, env.DATABASE_PATH || "orders.db"),
     uploadsDirectory: path.resolve(__dirname, env.UPLOADS_DIR || "uploads"),
+    // Folder with the built website. Empty: this server only answers API requests.
+    siteDirectory: env.SITE_DIR ? path.resolve(__dirname, env.SITE_DIR) : null,
     // Folder for daily database copies. Empty: no automatic backups (development).
     backupsDirectory: env.BACKUP_DIR ? path.resolve(__dirname, env.BACKUP_DIR) : null,
     // Comma-separated list of sites allowed to call the API from a browser,

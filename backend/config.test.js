@@ -12,6 +12,7 @@ test("defaults keep the original port, database and uploads locations", () => {
   assert.equal(config.databasePath, path.join(__dirname, "orders.db"));
   assert.equal(config.uploadsDirectory, path.join(__dirname, "uploads"));
   assert.equal(config.backupsDirectory, null);
+  assert.equal(config.siteDirectory, null);
 });
 
 test("relative paths resolve from the backend folder; absolute paths are kept", () => {
