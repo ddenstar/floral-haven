@@ -54,3 +54,11 @@ test("warns about short JWT secrets without blocking startup", () => {
   assert.deepEqual(validateEnv(env), []);
   assert.equal(envWarnings(env).length, 1);
 });
+
+test("on Railway, refuses to start unless orders are saved on the attached volume", () => {
+  const railway = { ...validEnv(), RAILWAY_PROJECT_ID: "p", DATABASE_PATH: "/data/orders.db", UPLOADS_DIR: "/data/uploads" };
+  assert.match(validateEnv(railway)[0], /No storage is attached/);
+  assert.match(validateEnv({ ...railway, RAILWAY_VOLUME_MOUNT_PATH: "/other" })[0], /mount path to \/data/);
+  assert.match(validateEnv({ ...railway, RAILWAY_VOLUME_MOUNT_PATH: "/dat" })[0], /mount path to \/data/);
+  assert.deepEqual(validateEnv({ ...railway, RAILWAY_VOLUME_MOUNT_PATH: "/data" }), []);
+});

@@ -68,6 +68,22 @@ function validateEnv(env = process.env) {
     }
   }
 
+  // Railway erases ordinary files on every restart. Refuse to run there unless the
+  // database is on attached storage, instead of losing orders without any warning.
+  if (env.RAILWAY_PROJECT_ID) {
+    const volume = env.RAILWAY_VOLUME_MOUNT_PATH;
+    const { databasePath, uploadsDirectory } = loadConfig(env);
+    const onVolume = (file) => {
+      const relative = path.relative(path.resolve(volume), file);
+      return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+    };
+    if (!volume) {
+      problems.push("No storage is attached, so orders would be lost. Add a Railway volume with mount path /data.");
+    } else if (!onVolume(databasePath) || !onVolume(uploadsDirectory)) {
+      problems.push(`The volume is mounted at ${volume}, but orders are saved elsewhere. Change its mount path to /data.`);
+    }
+  }
+
   return problems;
 }
 
