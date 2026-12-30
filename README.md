@@ -44,4 +44,4 @@ All of these are listed in `.gitignore`.
 
 ## Going online
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for hosting, settings, release checks and undo steps.
+For the free test site, follow [RAILWAY-TEST-SETUP.md](RAILWAY-TEST-SETUP.md). See [DEPLOYMENT.md](DEPLOYMENT.md) for hosting, settings, release checks and undo steps.

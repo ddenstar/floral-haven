@@ -7,18 +7,9 @@ Prices and limits checked 2026-12-29. Nothing in this file has been done yet.
 
 ## 1. Free, for testing
 
-### A. Railway Free (recommended)
+### A. Railway Free (chosen by Dennis)
 
-[Plan details](https://docs.railway.com/pricing/free-plan): $0, no card, $5 of usage included each month, one 0.5 GB volume. With no card on file it stops when the allowance is used, and the data is kept.
-
-Limits: sleeps after 5-10 quiet minutes, so the first visit is slow and [may show an error once](https://docs.railway.com/reference/app-sleeping); no custom domain; no choice of region; one project.
-
-1. Create a Railway account without a card and connect the GitHub repository.
-2. New project > this repository. Pick the branch to test. `main` does not need to change.
-3. Add a volume to the service with mount path `/data`. **Without it every order is lost on restart.**
-4. Add the variables `JWT_SECRET`, `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`. `backend/.env.example` has the commands. Use a password made only for testing.
-5. Set the health check path to `/healthz` and generate a public address.
-6. Run the checks below.
+$0, no card, and orders are kept on attached storage. Follow [RAILWAY-TEST-SETUP.md](RAILWAY-TEST-SETUP.md).
 
 ### B. Cloudflare quick tunnel, from your own computer
 
@@ -45,7 +36,7 @@ In a second window: `cloudflared tunnel --url http://localhost:5000`. It prints 
 
 The client opens the hosting account in their own name with their own card, and invites the developer. Start fresh there rather than transferring the test project: [Railway transfers need a paid plan on both sides](https://docs.railway.com/projects), and test orders should not come along.
 
-- Railway Hobby: [from $5/month](https://railway.com/pricing), which includes $5 of usage. Same steps as above.
+- Railway Hobby: [from $5/month](https://railway.com/pricing), which includes $5 of usage. The steps in `RAILWAY-TEST-SETUP.md` apply, using `main` and a private admin password.
 - Render: about $7.25/month. Use `render.client-paid.yaml` as the Blueprint Path.
 
 Set `TEST_SITE=0` and deploy again to remove the test banner. Before launch the shop also needs payment, new-order alerts, delivery and tax rules, and real products.
