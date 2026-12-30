@@ -1,54 +1,75 @@
 # Putting Floral Haven online
 
-Prices and rules checked 2026-12-29. Nothing in this file has been done yet.
+Floral Haven is a client's website. **Testing must cost nothing. The client pays for hosting if they want real orders.**
+Prices and limits checked 2026-12-29. Nothing in this file has been done yet.
 
-## Two parts
+`Dockerfile` packs the website and the order server into one program on one address. Every option below uses the same package, so moving host later needs no rewrite.
 
-| Part | Folder | What it does |
-|---|---|---|
-| Website | `aurelia-floral-react/` | The pages visitors see. Plain files. |
-| Order server | `backend/` | Products, stock, orders, accounts, admin. Must run all the time and keep files on a disk. |
+## 1. Free, for testing
 
-GitHub Pages can only host the website. The bag needs stock numbers from the order server, so without it nothing can be added.
-GitHub also [does not allow Pages to run an online business or shop](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), so `render.yaml` hosts both parts on Render.
+### A. Railway Free (recommended)
 
-## Settings (names only; never write values in this repository)
+[Plan details](https://docs.railway.com/pricing/free-plan): $0, no card, $5 of usage included each month, one 0.5 GB volume. With no card on file it stops when the allowance is used, and the data is kept.
 
-| Name | Where | Purpose |
-|---|---|---|
-| `JWT_SECRET` | Order server | Signs logins. Render creates it. |
-| `ADMIN_USERNAME` | Order server | Admin login name |
-| `ADMIN_PASSWORD_HASH` | Order server | Scrambled admin password. `backend/.env.example` has the command. |
-| `CORS_ORIGINS` | Order server | Website address, no path or final slash |
-| `VITE_API_URL` | Website build | Order server address. Public, not a secret. |
+Limits: sleeps after 5-10 quiet minutes, so the first visit is slow and [may show an error once](https://docs.railway.com/reference/app-sleeping); no custom domain; no choice of region; one project.
 
-`NODE_VERSION`, `DATABASE_PATH`, `UPLOADS_DIR`, `BACKUP_DIR`, `TRUST_PROXY` and `SITE_BASE` are already filled in by `render.yaml`.
+1. Create a Railway account without a card and connect the GitHub repository.
+2. New project > this repository. Pick the branch to test. `main` does not need to change.
+3. Add a volume to the service with mount path `/data`. **Without it every order is lost on restart.**
+4. Add the variables `JWT_SECRET`, `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`. `backend/.env.example` has the commands. Use a password made only for testing.
+5. Set the health check path to `/healthz` and generate a public address.
+6. Run the checks below.
 
-## First release (owner)
+### B. Cloudflare quick tunnel, from your own computer
 
-1. Review and merge into `main`. **This also republishes the GitHub Pages site straight away.**
-2. Create a Render account, add a card, and connect this GitHub repository.
-3. In Render: New > Blueprint. Check the region and the monthly price before applying.
-4. Enter the admin settings. The two addresses are not known yet; use the ones Render shows once both services exist, then correct `CORS_ORIGINS` and `VITE_API_URL` and deploy both services again.
-5. Run the checks below before telling anyone the address.
-6. When the new site works, turn off GitHub Pages so there is only one shop.
+[No account or card](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/). Good for showing the shop during a call. It works only while the computer and both windows are on, and the address changes every time.
 
-To keep the website on GitHub Pages for a demonstration only, set the repository variable `VITE_API_URL` and set `CORS_ORIGINS` to `https://ddenstar.github.io`.
+Install `cloudflared`, fill in `backend/.env` (see `README.md`), then in PowerShell from the project folder:
+
+```powershell
+cd aurelia-floral-react; npm ci
+$env:SITE_BASE='/'; $env:TEST_SITE='1'; npm run build
+cd ../backend; npm ci --ignore-scripts
+$env:SITE_DIR='../aurelia-floral-react/dist'; $env:TRUST_PROXY='1'; npm start
+```
+
+In a second window: `cloudflared tunnel --url http://localhost:5000`. It prints the address to share. Ctrl+C in both windows takes it offline.
+
+### Not suitable
+
+- Render Free: [deletes files whenever it sleeps or restarts](https://render.com/docs/free), so test orders vanish after 15 quiet minutes.
+- Cloudflare Workers Free: cannot run this server as written. The database and upload code would need rewriting, and one password check uses about 200 ms of processor time against a [10 ms limit](https://developers.cloudflare.com/workers/platform/limits/).
+- GitHub Pages: cannot run the order server and [does not allow online shops](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
+
+## 2. Real orders, paid by the client
+
+The client opens the hosting account in their own name with their own card, and invites the developer. Start fresh there rather than transferring the test project: [Railway transfers need a paid plan on both sides](https://docs.railway.com/projects), and test orders should not come along.
+
+- Railway Hobby: [from $5/month](https://railway.com/pricing), which includes $5 of usage. Same steps as above.
+- Render: about $7.25/month. Use `render.client-paid.yaml` as the Blueprint Path.
+
+Set `TEST_SITE=0` and deploy again to remove the test banner. Before launch the shop also needs payment, new-order alerts, delivery and tax rules, and real products.
 
 ## Checks after every release
 
-- `<order server>/healthz` shows `{"status":"ok"}`.
-- Bouquets load, one can be added to the bag, and a test order appears in admin.
-- Restart the order server. The test order must still be there.
-- First release only: enter a wrong admin password 10 times on one connection until it is blocked, then try from a phone on mobile data. If the phone is blocked too, `TRUST_PROXY` is wrong for the host and all visitors share one limit.
-- `/var/data/backups` contains a file for today.
+- `/healthz` shows `{"status":"ok"}`.
+- The test banner shows on a test site, and does not show on the real one.
+- A bouquet can be added to the bag, and a test order appears in admin (`#admin`).
+- Restart the service. The test order must still be there. If not, the volume is missing.
+- First release on a host: enter a wrong admin password 10 times until blocked, then try from a phone on mobile data. If the phone is blocked too, `TRUST_PROXY` is wrong for that host.
 
 ## Undo a release
 
-In Render, open each service, choose the last working deploy and select Rollback. Orders are on the disk and are not rolled back.
+Redeploy the last working deployment from the host's dashboard. Orders are on the volume and are not rolled back. To take a test site offline, delete its project; that also deletes its test orders.
+
+## Settings (names only; never write values in this repository)
+
+`JWT_SECRET`, `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` are required. `TEST_SITE` is optional: `1` (the default) shows the test banner, `0` removes it. The `Dockerfile` fills in the rest.
+
+If the website and server are ever hosted separately, the website build also needs `VITE_API_URL` and the server needs `CORS_ORIGINS`.
 
 ## Backups
 
-The order server saves a copy of the database each day in `BACKUP_DIR` and keeps 14. They are on the same disk, so download one regularly to somewhere else. They contain customer details: store them privately and never commit them. Uploaded photos are covered only by Render's [daily disk snapshots, kept 7 days](https://render.com/docs/disks).
+The server saves a daily copy in `/data/backups` and keeps 14. They are on the same disk, so a real shop must also download one regularly. They contain customer details: store them privately and never commit them.
 
 To restore: stop the server, move `orders.db` and any `orders.db-journal`, `-wal` or `-shm` file aside, copy the chosen backup to `orders.db`, and start the server.

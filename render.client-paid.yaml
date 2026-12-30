@@ -1,0 +1,26 @@
+# PAID option for the client's own Render account: about $7.25/month.
+# Deliberately not named render.yaml, so Render cannot pick it up by accident.
+# To use it, enter this file name as the Blueprint Path. See DEPLOYMENT.md.
+services:
+  - type: web
+    name: floral-haven
+    runtime: docker
+    plan: 0.5c-512mb # $7/month. Render's free plan cannot keep orders.
+    region: virginia # Cannot be changed later. Others: ohio, oregon, frankfurt, singapore.
+    branch: main
+    autoDeployTrigger: "off" # Someone presses Deploy for every release.
+    healthCheckPath: /healthz
+    disk:
+      name: floral-haven-data
+      mountPath: /data
+      sizeGB: 1 # $0.25/month. Can grow later, never shrink.
+    envVars:
+      - key: TEST_SITE
+        value: "0"
+      - key: JWT_SECRET
+        generateValue: true
+      # Render asks for these; never write the values here.
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false

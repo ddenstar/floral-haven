@@ -1,0 +1,11 @@
+.git
+.claude
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+backend/uploads
+backend/backups
+aurelia-floral-react/design-originals
