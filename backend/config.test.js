@@ -11,13 +11,16 @@ test("defaults keep the original port, database and uploads locations", () => {
   assert.equal(config.port, 5000);
   assert.equal(config.databasePath, path.join(__dirname, "orders.db"));
   assert.equal(config.uploadsDirectory, path.join(__dirname, "uploads"));
+  assert.equal(config.backupsDirectory, null);
 });
 
 test("relative paths resolve from the backend folder; absolute paths are kept", () => {
-  const config = loadConfig({ PORT: "8080", DATABASE_PATH: "./data/shop.db", UPLOADS_DIR: "/srv/uploads" });
+  // path.resolve keeps this correct on Windows too, where "/srv" gains a drive letter.
+  const uploads = path.resolve("/srv/uploads");
+  const config = loadConfig({ PORT: "8080", DATABASE_PATH: "./data/shop.db", UPLOADS_DIR: uploads });
   assert.equal(config.port, 8080);
   assert.equal(config.databasePath, path.join(__dirname, "data", "shop.db"));
-  assert.equal(config.uploadsDirectory, "/srv/uploads");
+  assert.equal(config.uploadsDirectory, uploads);
 });
 
 test("a complete environment has no problems", () => {

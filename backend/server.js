@@ -12,6 +12,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const { isAllowedOrigin, loadConfig, validateEnv, envWarnings } = require("./config");
 const { createLimiter } = require("./rateLimit");
+const { startBackups } = require("./backup");
 const {
   LIMITS, cleanText, isEmail, isPhone, parseDate, isUpcomingDate,
   isPrice, isStock, toActiveFlag, isSafeImageKey
@@ -452,6 +453,18 @@ function optionalCustomer(req, res, next) {
 
 app.get("/", (req, res) => {
   res.send("Floral Haven backend is running!");
+});
+
+// For the hosting platform: healthy only if the database answers.
+app.get("/healthz", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    db.prepare("SELECT COUNT(*) FROM orders").get();
+    res.json({ status: "ok" });
+  } catch (error) {
+    console.error("Health check failed:", error);
+    res.status(503).json({ status: "unavailable" });
+  }
 });
 
 app.post("/api/setup-requests", setupRequestLimiter.middleware, (req, res) => {
@@ -1204,9 +1217,25 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
+
+  const stopBackups = config.backupsDirectory ? startBackups(db, config.backupsDirectory) : () => {};
+
+  // Hosting platforms send SIGTERM on every release or restart: finish the
+  // orders in progress, then close the database cleanly.
+  const shutDown = () => {
+    stopBackups();
+    server.close(() => {
+      db.close();
+      process.exit(0);
+    });
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(1), 20 * 1000).unref();
+  };
+  process.once("SIGTERM", shutDown);
+  process.once("SIGINT", shutDown);
 }
 
 module.exports = { app, db };

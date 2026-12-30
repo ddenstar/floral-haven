@@ -33,6 +33,12 @@ const checkoutBody = (overrides = {}) => ({
 });
 
 describe("public catalog", () => {
+  test("health check confirms the database answers", async () => {
+    const res = await ctx.request("GET", "/healthz");
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { status: "ok" });
+  });
+
   test("health route responds", async () => {
     const res = await ctx.request("GET", "/");
     assert.equal(res.status, 200);

@@ -11,6 +11,8 @@ function loadConfig(env = process.env) {
     // Relative paths are resolved from the backend folder, not the shell's working directory.
     databasePath: path.resolve(__dirname, env.DATABASE_PATH || "orders.db"),
     uploadsDirectory: path.resolve(__dirname, env.UPLOADS_DIR || "uploads"),
+    // Folder for daily database copies. Empty: no automatic backups (development).
+    backupsDirectory: env.BACKUP_DIR ? path.resolve(__dirname, env.BACKUP_DIR) : null,
     // Comma-separated list of sites allowed to call the API from a browser,
     // e.g. "https://ddenstar.github.io". Empty: only localhost / 127.0.0.1 (development).
     corsOrigins: (env.CORS_ORIGINS || "")
