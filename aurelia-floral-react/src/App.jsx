@@ -295,10 +295,11 @@ function App() {
     const visitorActions = ["wheel", "touchstart", "pointerdown", "keydown"];
 
     realign();
-    window.addEventListener("load", realign);
+    // "true" also catches each image as it loads.
+    window.addEventListener("load", realign, true);
     visitorActions.forEach((name) => window.addEventListener(name, stop, { passive: true }));
     return () => {
-      window.removeEventListener("load", realign);
+      window.removeEventListener("load", realign, true);
       visitorActions.forEach((name) => window.removeEventListener(name, stop));
     };
   }, [productsStatus, pageKey, currentHash]);
