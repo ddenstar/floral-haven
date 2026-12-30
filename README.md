@@ -41,3 +41,7 @@ npm run build
 
 `.env` files, `*.db` databases and their `-wal`/`-shm` files, backups, `backend/uploads/` and `dist/`.
 All of these are listed in `.gitignore`.
+
+## Going online
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for hosting, settings, release checks and undo steps.
