@@ -1908,6 +1908,8 @@ button {
 }
 
 .order-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: #fff;
   border: 1px solid #e4ded5;
   padding: 28px;
