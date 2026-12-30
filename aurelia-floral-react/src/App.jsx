@@ -12,6 +12,7 @@ import CustomerAccount from "./CustomerAccount";
 import { IMAGES } from "./imageCatalog";
 import { apiUrl, createCheckoutId, resolveProductImage } from "./api";
 import { todayLocal } from "./dates";
+import { formatMoney } from "./orderTotals";
 import {
   AboutSection,
   ContactSection,
@@ -1294,7 +1295,7 @@ function App() {
                     <p>Seasonal florist arrangement</p>
                   </div>
 
-                  <span>${product.price}</span>
+                  <span>{formatMoney(product.price)}</span>
                 </div>
               </article>
             ))}
