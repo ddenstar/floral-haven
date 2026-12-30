@@ -7,6 +7,7 @@ These steps follow Railway's documentation as of 2026-12-29. They were not tried
 
 - **Test data only.** Anyone with the address can open the site. Treat every test order as something you may lose.
 - **The code is already public** in the GitHub repository. This branch will be public too. It contains no passwords.
+- This branch includes the QA fixes from `fix/qa-bugs` (up to `76e9430`). Later fixes must be added to it, pushed and deployed again.
 - Do steps 3 to 6 in this order. The site refuses to start without storage and settings.
 
 ## 1. Put the branch on GitHub
@@ -70,7 +71,7 @@ Press **Deploy** to apply everything. The first build takes a few minutes.
 
 - [ ] The address ending in `/healthz` shows `{"status":"ok"}`.
 - [ ] The home page shows the dark red "Test site. Orders are not real." banner.
-- [ ] Add a bouquet to the bag and place an order with made-up details.
+- [ ] Add a bouquet to the bag and place an order with made-up details. Do this on a phone too: the checkout should scroll down to Place Order.
 - [ ] Open the address ending in `/#admin`, sign in, and find the order.
 - [ ] Restart: press Ctrl+K, choose Restart for the deployment, and wait a minute. The order is still in admin.
 - [ ] Enter a wrong admin password until it is blocked (10 tries), then sign in correctly from a phone on mobile data. If the phone is blocked too, tell the DevOps agent that `TRUST_PROXY` needs changing.
