@@ -2671,7 +2671,12 @@ button {
 
 /* Keep linked sections clear of the sticky header. */
 main section[id],
-.setup-request-form { scroll-margin-top: 90px; }
+.setup-request-form,
+.request-error { scroll-margin-top: 90px; }
+
+/* Leaves room for the field's label as well. */
+.setup-request-form input,
+.setup-request-form textarea { scroll-margin-top: 120px; }
 
 /* -------------------------------------------------------------
    Placeholders: content the shop owner still needs to supply.
