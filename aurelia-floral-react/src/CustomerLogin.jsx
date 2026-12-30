@@ -90,16 +90,18 @@ function CustomerLogin({ onLogin, notice = "" }) {
         <form onSubmit={handleSubmit}>
           {mode === "register" && (
             <>
-              <label>Full Name</label>
+              <label htmlFor="customer-name">Full Name</label>
               <input
+                id="customer-name"
                 name="name"
                 value={form.name}
                 onChange={updateField}
                 required
               />
 
-              <label>Phone</label>
+              <label htmlFor="customer-phone">Phone</label>
               <input
+                id="customer-phone"
                 name="phone"
                 value={form.phone}
                 onChange={updateField}
@@ -107,8 +109,9 @@ function CustomerLogin({ onLogin, notice = "" }) {
             </>
           )}
 
-          <label>Email</label>
+          <label htmlFor="customer-email">Email</label>
           <input
+            id="customer-email"
             type="email"
             name="email"
             autoComplete="email"
@@ -118,8 +121,9 @@ function CustomerLogin({ onLogin, notice = "" }) {
             required
           />
 
-          <label>Password</label>
+          <label htmlFor="customer-password">Password</label>
           <input
+            id="customer-password"
             type="password"
             name="password"
             autoComplete={mode === "login" ? "current-password" : "new-password"}

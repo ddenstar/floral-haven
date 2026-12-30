@@ -950,9 +950,10 @@ function App() {
               onChange={handleCustomerChange}
             />
 
-            <label>Delivery Date</label>
+            <label htmlFor="checkout-delivery-date">Delivery Date</label>
 
             <input
+              id="checkout-delivery-date"
               type="date"
               name="deliveryDate"
               min={todayLocal()}
@@ -960,9 +961,10 @@ function App() {
               onChange={handleCustomerChange}
             />
 
-            <label>Message for the recipient</label>
+            <label htmlFor="checkout-message">Message for the recipient</label>
 
             <textarea
+              id="checkout-message"
               name="message"
               placeholder="Write a card message or special instructions..."
               value={customer.message}
