@@ -78,6 +78,14 @@ function App() {
     localStorage.getItem("floralCustomerToken") || ""
   );
 
+  // The saved token stays in localStorage until the customer signs in again or
+  // chooses to continue as a guest, so the warning also survives a reload.
+  const [signInExpired, setSignInExpired] = useState(false);
+  const expireSignIn = () => {
+    setCustomerToken("");
+    setSignInExpired(true);
+  };
+
   const [customerPoints, setCustomerPoints] = useState(0);
   const [rewardPoints, setRewardPoints] = useState(0);
   const [addOns, setAddOns] = useState([]);
@@ -167,6 +175,8 @@ function App() {
       return;
     }
 
+    let ignore = false;
+
     const loadCustomerRewards = async () => {
       try {
         const response = await fetch(
@@ -178,17 +188,26 @@ function App() {
           }
         );
 
+        if (ignore) return;
+
+        if (response.status === 401 || response.status === 403) {
+          expireSignIn();
+          return;
+        }
+
         if (!response.ok) return;
 
         const data = await response.json();
 
-        setCustomerPoints(data.points || 0);
+        if (!ignore) setCustomerPoints(data.points || 0);
       } catch (error) {
         console.error("Rewards error:", error);
       }
     };
 
     loadCustomerRewards();
+
+    return () => { ignore = true; };
   }, [customerToken]);
 
   const isAdminPage = currentHash === "#admin";
@@ -512,9 +531,12 @@ function App() {
     if (isCustomerLoginPage && !customerToken) {
       return (
         <CustomerLogin
+          notice={signInExpired ? "Your sign-in has expired. Please sign in again." : ""}
           onLogin={(token) => {
             setCustomerToken(token);
-            window.location.hash = "account";
+            setSignInExpired(false);
+            // Someone who came from checkout goes back to it.
+            window.location.hash = checkoutOpen ? "" : "account";
           }}
         />
       );
@@ -528,6 +550,7 @@ function App() {
       return (
         <CustomerAccount
           token={customerToken}
+          onExpired={expireSignIn}
           onLogout={() => {
             localStorage.removeItem(
               "floralCustomerToken"
@@ -558,6 +581,11 @@ function App() {
     if (checkoutBusy.current) return;
     if (cartItems.length === 0) {
       alert("Your cart is empty.");
+      return;
+    }
+
+    if (signInExpired) {
+      alert("Your sign-in has expired. Sign in again, or choose Continue as guest, then place your order.");
       return;
     }
 
@@ -603,6 +631,12 @@ function App() {
       });
 
       const data = await response.json();
+
+      if (response.status === 401 && customerToken) {
+        expireSignIn();
+        alert("Your sign-in has expired, so your order was not placed. Sign in again, or choose Continue as guest.");
+        return;
+      }
 
       if (!response.ok) {
         alert(data.message);
@@ -918,6 +952,38 @@ function App() {
               onChange={handleCustomerChange}
               maxLength={300}
             />
+
+            {signInExpired && (
+              <div className="checkout-expired" role="alert">
+                <p>
+                  Your sign-in has expired. Sign in again to use your points and
+                  earn points on this order.
+                </p>
+
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="button button-dark"
+                    onClick={() => {
+                      window.location.hash = "login";
+                    }}
+                  >
+                    Sign in again
+                  </button>
+
+                  <button
+                    type="button"
+                    className="button checkout-guest-button"
+                    onClick={() => {
+                      localStorage.removeItem("floralCustomerToken");
+                      setSignInExpired(false);
+                    }}
+                  >
+                    Continue as guest
+                  </button>
+                </div>
+              </div>
+            )}
 
             {customerToken && (
               <div className="checkout-rewards">

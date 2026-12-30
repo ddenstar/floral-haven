@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { apiUrl } from "./api";
 
-function CustomerLogin({ onLogin }) {
+function CustomerLogin({ onLogin, notice = "" }) {
   const [mode, setMode] = useState("login");
 
   const [form, setForm] = useState({
@@ -81,9 +81,9 @@ function CustomerLogin({ onLogin }) {
             : "Create an account to earn rewards and track your orders."}
         </p>
 
-        {error && (
-          <div className="customer-login-error">
-            {error}
+        {(error || notice) && (
+          <div className="customer-login-error" role="alert">
+            {error || notice}
           </div>
         )}
 

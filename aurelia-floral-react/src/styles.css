@@ -720,6 +720,24 @@ button {
   cursor: not-allowed;
 }
 
+.checkout-expired {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid #efcaca;
+  background: #fbe8e8;
+}
+
+.checkout-expired p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.checkout-guest-button {
+  border-color: var(--ink);
+  background: white;
+}
+
 .checkout-pricing {
   margin: 20px 0;
 }

@@ -421,7 +421,8 @@ function requireCustomer(req, res, next) {
   }
 }
 
-// Middleware that optionally authenticates a customer (does not require it)
+// Middleware that optionally authenticates a customer (does not require it).
+// An expired or invalid sign-in is refused, so an order never silently becomes a guest order.
 function optionalCustomer(req, res, next) {
   const authorization = req.headers.authorization || "";
 
@@ -444,7 +445,9 @@ function optionalCustomer(req, res, next) {
       req.customer = null;
     }
   } catch (error) {
-    req.customer = null;
+    return res.status(401).json({
+      message: "Your sign-in has expired. Please sign in again."
+    });
   }
 
   next();
