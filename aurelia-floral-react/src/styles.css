@@ -2215,8 +2215,9 @@ button {
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  overflow-y: auto;
   z-index: 9999;
   padding: 20px;
 }
@@ -2226,6 +2227,7 @@ button {
   background: white;
   width: 100%;
   max-width: 520px;
+  margin: auto;
   padding: 40px;
   border-radius: 4px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
