@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   Search, ShoppingBag, User, Menu, X, ArrowRight,
   Flower2, Gift, Leaf, Instagram, Facebook
@@ -143,8 +143,13 @@ function App() {
     return () => controller.abort();
   }, []);
 
+  // Where the visitor was on each history entry, so Back and Forward can return there.
+  const historyEntry = useRef(null);
+  const scrollPositions = useRef(new Map());
+
   useEffect(() => {
     const handleHashChange = () => {
+      scrollPositions.current.set(historyEntry.current, window.scrollY);
       setCurrentHash(window.location.hash);
     };
 
@@ -218,6 +223,63 @@ function App() {
   useEffect(() => {
     if (loginRedirect) window.location.hash = loginRedirect;
   }, [loginRedirect]);
+
+  // Which screen is showing. Links between sections of the home page keep the same key.
+  const pageKey = isAdminPage ? "admin"
+    : setupPageMatch ? `${setupPageMatch[1]}/${requestSetup?.id || ""}`
+      : selectedProductId ? `product/${selectedProductId}`
+        : isCustomerLoginPage || isCustomerAccountPage ? currentHash
+          : "home";
+  const keepAligned = useRef(false);
+
+  // Show a newly opened page from its top, or from the section or form its link names.
+  const scrollToTarget = () => {
+    const target = requestSetup ? document.querySelector(".setup-request-form")
+      : pageKey === "home" && currentHash !== "#top" ? document.getElementById(currentHash.slice(1))
+        : null;
+
+    if (target) target.scrollIntoView({ behavior: "instant", block: "start" });
+    else window.scrollTo({ top: 0, behavior: "instant" });
+    keepAligned.current = Boolean(target);
+  };
+
+  useLayoutEffect(() => {
+    const visitedEntry = window.history.state?.entry;
+
+    if (!visitedEntry) {
+      scrollToTarget();
+    } else if (scrollPositions.current.has(visitedEntry)) {
+      keepAligned.current = false;
+      window.scrollTo({ top: scrollPositions.current.get(visitedEntry), behavior: "instant" });
+    }
+    // Otherwise this is a reload, and the browser restores the position itself.
+  }, [pageKey]);
+
+  useEffect(() => {
+    if (!window.history.state?.entry) {
+      window.history.replaceState({ entry: `${Date.now()}-${Math.random()}` }, "");
+    }
+    historyEntry.current = window.history.state.entry;
+  }, [currentHash]);
+
+  // Late products and images can move the section. Line it up again until the visitor does something.
+  useEffect(() => {
+    const realign = () => {
+      if (keepAligned.current) scrollToTarget();
+    };
+    const stop = () => {
+      keepAligned.current = false;
+    };
+    const visitorActions = ["wheel", "touchstart", "pointerdown", "keydown"];
+
+    realign();
+    window.addEventListener("load", realign);
+    visitorActions.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    return () => {
+      window.removeEventListener("load", realign);
+      visitorActions.forEach((name) => window.removeEventListener(name, stop));
+    };
+  }, [productsStatus, pageKey, currentHash]);
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [cartItems, setCartItems] = useState([])
@@ -436,11 +498,11 @@ function App() {
         product={selectedProduct}
         addOns={addOns}
         onBack={() => {
-          window.location.hash = "";
+          window.location.hash = "shop";
         }}
         onAddToCart={(product, quantity, addOnIds) => {
           addToCart(product, quantity, addOnIds);
-          window.location.hash = "";
+          window.location.hash = "shop";
           setCartOpen(true);
         }}
       />

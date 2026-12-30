@@ -2652,7 +2652,8 @@ button {
 }
 
 /* Keep linked sections clear of the sticky header. */
-main section[id] { scroll-margin-top: 90px; }
+main section[id],
+.setup-request-form { scroll-margin-top: 90px; }
 
 /* -------------------------------------------------------------
    Placeholders: content the shop owner still needs to supply.
